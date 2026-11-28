@@ -75,11 +75,14 @@ impl RelativisticCollapse {
             return self.stop("Proposed proper time is not finite");
         }
         let new_time = proposed_time.min(maximum_time);
-        let Some(new_scale) = analytic_surface_radius(new_time) else {
+        let Some(mut new_scale) = analytic_surface_radius(new_time) else {
             return self.stop("Analytic collapse time is outside its valid range");
         };
         if !new_scale.is_finite() || new_scale <= 0.0 {
             return self.stop("Analytic surface radius is invalid");
+        }
+        if proposed_time >= maximum_time {
+            new_scale = MIN_DISPLAY_SCALE;
         }
 
         self.elapsed = new_time;
