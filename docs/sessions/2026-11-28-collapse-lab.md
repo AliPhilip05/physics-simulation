@@ -1,5 +1,29 @@
 # Physical star-to-black-hole lab — November 28, 2026
 
+## Follow-up: fully orbitable 3D sequence
+
+The user's subsequent request, "3d", replaces the fixed-camera exterior
+crossfade described in the original checkpoint below. Mode 4 now keeps the
+same orbit camera for the luminous star, surface crossing, black 3D horizon,
+and emerging triangulated disk. Orbit, tilt, and zoom remain available while
+paused and at the final endpoint; no static image replaces the 3D scene.
+Mode 5 is still the separate calculated Schwarzschild light-bending image.
+
+The illustrative disk spans 3–10 Rs. Procedural radial bands and filaments
+depend on presentation progress, preserving deterministic pause/seek behavior.
+The automatic camera scale expands to accommodate the full annulus. The teal
+silhouette is a horizon marker, not a calculated photon ring. This 3D geometry
+does not apply relativistic light bending; its scientific label says so.
+
+The visual check exposed Macroquad's default 5,000-index per-draw limit clipping
+the annulus. Startup now reserves 16,384 vertices and 65,536 indices per draw,
+covering the complete 4,257-vertex / 24,576-index disk mesh. Lint, build, and
+all 42 existing scientific regression tests pass. Desktop review checked the
+black-hole scene at multiple viewing elevations with the physical state paused.
+
+The original delivery record below is retained as history. See the updated
+[guide](../collapse-lab.md) for current controls and rendering assumptions.
+
 ## Delivered
 
 The user explicitly requested implementation beyond the mentoring exercises,

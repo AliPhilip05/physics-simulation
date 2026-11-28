@@ -416,7 +416,7 @@ fn noise_hash(x: i32, y: i32) -> f32 {
     2.0 * normalized - 1.0
 }
 
-fn draw_accretion_disk(
+pub(crate) fn draw_accretion_disk(
     horizon_radius: f32,
     inner_radius: f32,
     outer_radius: f32,
@@ -427,7 +427,7 @@ fn draw_accretion_disk(
     if opacity <= 0.0 {
         return;
     }
-    const RADIAL_STEPS: usize = 24;
+    const RADIAL_STEPS: usize = 32;
     const ANGULAR_STEPS: usize = 128;
     let row_width = ANGULAR_STEPS + 1;
     let mut vertices = Vec::with_capacity((RADIAL_STEPS + 1) * row_width);
@@ -440,12 +440,17 @@ fn draw_accretion_disk(
             let angle = angular as f32 / ANGULAR_STEPS as f32 * std::f32::consts::TAU;
             let moving_angle = angle + rotation;
             let hot_side = (0.5 + 0.5 * (angle - rotation * 1.7).cos()).clamp(0.0, 1.0);
-            let emissivity = (1.0 - fraction).powf(0.45) * (0.48 + 0.52 * hot_side);
+            // Procedural radial bands and sheared filaments are illustrative
+            // emission texture, not a hydrodynamic or Doppler calculation.
+            let heat = (1.0 - fraction).powf(0.45);
+            let filaments = 0.75 + 0.25 * (18.0 * angle + 42.0 * fraction - 2.0 * rotation).sin();
+            let bands = 0.83 + 0.17 * (48.0 * fraction + 3.0 * angle - rotation).sin();
+            let emissivity = heat * (0.60 + 0.40 * hot_side) * filaments * bands;
             let ripple = 0.012 * horizon_radius * (3.0 * angle - rotation * 2.0).sin();
             let color = Color::new(
                 1.0,
-                0.20 + 0.66 * hot_side,
-                0.035 + 0.30 * hot_side,
+                0.12 + 0.72 * heat + 0.14 * hot_side,
+                0.015 + 0.48 * heat.powi(3) + 0.12 * hot_side,
                 opacity * emissivity,
             );
             let position = vec3(

@@ -94,14 +94,16 @@ fn window_conf() -> Conf {
 
 #[macroquad::main(window_conf)]
 async fn main() {
+    // The 3D annulus exceeds Macroquad's default 5,000-index draw-call limit.
+    // Reserve enough for the complete mesh instead of silently clipping rings.
+    gl_set_drawcall_buffer_capacity(16_384, 65_536);
     let mut model = Model::Stellar(StellarCollapse::default());
     let spherical_convergence = radius_convergence_report();
     let particle_convergence = timestep_convergence_report()
         .expect("the built-in 3D timestep benchmark uses valid parameters");
     let particle_number_comparison =
         particle_number_report().expect("the built-in finite-particle study uses valid parameters");
-    // Warm the exterior in the background during the luminous-star phase.
-    let mut black_hole_view: Option<BlackHoleView> = Some(BlackHoleView::default());
+    let mut black_hole_view: Option<BlackHoleView> = None;
     let mut relativistic_view = RelativisticView::default();
     let mut stellar_view = StellarView::default();
     let mut accumulator: f64 = 0.0;
@@ -254,7 +256,7 @@ async fn main() {
             break;
         }
         match &model {
-            Model::Stellar(collapse) => stellar_view.draw(collapse, black_hole_view.as_mut()),
+            Model::Stellar(collapse) => stellar_view.draw(collapse),
             Model::Spherical(simulation) => {
                 view::draw(simulation, steps_this_frame, &spherical_convergence)
             }

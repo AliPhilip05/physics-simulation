@@ -1,6 +1,7 @@
 //! Diagrammatic 3D areal-radius view. Not a camera image or radiative transfer.
-use crate::view_blackhole::BlackHoleView;
-use crate::view_relativistic::{OrbitCamera, draw_wire_sphere, make_star_texture};
+use crate::view_relativistic::{
+    OrbitCamera, draw_accretion_disk, draw_wire_sphere, make_star_texture,
+};
 use macroquad::prelude::*;
 use stellar_collapse::stellar::{
     Clock, Preset, SOLAR_MASS, SOLAR_RADIUS, StellarCollapse, write_csv,
@@ -112,29 +113,12 @@ impl StellarView {
         }
     }
 
-    pub fn draw(&mut self, model: &StellarCollapse, exterior: Option<&mut BlackHoleView>) {
+    pub fn draw(&mut self, model: &StellarCollapse) {
         if self.texture.is_none() {
             self.texture = Some(make_star_texture());
         }
         clear_background(BG);
         self.scene(model);
-        let transition = if self.cutaway {
-            0.0
-        } else {
-            smoothstep((model.snapshot().compactness.ln() / 5.0_f64.ln()).clamp(0.0, 1.0) as f32)
-        };
-        let mut exterior_ready = false;
-        if let Some(exterior) = exterior {
-            exterior_ready = exterior.draw_scene(
-                Rect::new(
-                    sidebar_width(),
-                    115.0,
-                    screen_width() - sidebar_width(),
-                    (screen_height() - 310.0).max(100.0),
-                ),
-                transition,
-            );
-        }
         let w = screen_width();
         let h = screen_height();
         let side = sidebar_width();
@@ -244,10 +228,10 @@ impl StellarView {
         // Scene annotations stay in screen coordinates; physical geometry is linear.
         let scene_left = side + 24.0;
         label(
-            if transition > 0.5 && exterior_ready {
-                "RAY-TRACED BLACK-HOLE EXTERIOR"
-            } else if self.cutaway {
+            if self.cutaway {
                 "INTERIOR SHELLS / CAUSAL DIAGRAM"
+            } else if s.compactness >= 1.0 {
+                "3D BLACK HOLE / ORBITABLE DISK"
             } else {
                 "3D AREAL-RADIUS DIAGRAM"
             },
@@ -257,9 +241,7 @@ impl StellarView {
             MUTED,
         );
         label(
-            if transition > 0.5 && exterior_ready {
-                "STATIC SCHWARZSCHILD CAMERA / AS IN MODE 5"
-            } else if self.follow {
+            if self.follow {
                 "CAMERA: FOLLOWING PHYSICAL SCALE [Z]"
             } else {
                 "CAMERA: FIXED INITIAL SCALE [Z]"
@@ -270,25 +252,19 @@ impl StellarView {
             TEAL,
         );
         label(
-            &if transition > 0.5 && exterior_ready {
-                "Exterior preview: observer 20 Rs / illustrative emitting disk 3-10 Rs".into()
-            } else {
-                format!(
-                    "Field scale: {}   |   R/R0 = {:.3e}",
-                    length(scene_scale(model, self.follow)),
-                    s.scale
-                )
-            },
+            &format!(
+                "Field scale: {}   |   R/R0 = {:.3e}",
+                length(scene_scale(model, self.follow)),
+                s.scale
+            ),
             scene_left,
             h - 181.0,
             13.0,
             INK,
         );
         label(
-            if transition > 0.5 && exterior_ready {
-                "Static exterior blended after crossing; disk is illustrative, not evolved matter."
-            } else if transition > 0.0 && !exterior_ready {
-                "Calculating the lensed exterior in the background..."
+            if s.compactness > 1.0 && !self.cutaway {
+                "3D geometry / illustrative disk 3-10 Rs. Mode 5: calculated light bending."
             } else {
                 "Amber: matter    Teal: event horizon    Blue: Rs reference"
             },
@@ -442,7 +418,7 @@ impl StellarView {
                     },
                 );
             }
-            if self.cutaway || s.compactness >= 1.0 - 1e-12 {
+            if self.cutaway {
                 draw_wire_sphere(
                     Vec3::ZERO,
                     hr * 1.003,
@@ -451,8 +427,22 @@ impl StellarView {
                     Color::new(0.2, 0.85, 0.75, 0.7),
                 );
             }
+            if !self.cutaway && s.compactness >= 1.0 - 1e-12 {
+                // The camera remains the same 3D orbit camera through collapse.
+                // Disk motion is presentation styling tied to progress, so
+                // pause and seeking freeze/reverse it along with the surface.
+                let progress = disk_progress(model);
+                draw_accretion_disk(
+                    hr,
+                    3.0 * hr,
+                    10.0 * hr,
+                    progress,
+                    (model.progress() * std::f64::consts::TAU * 12.0) as f32,
+                );
+                draw_horizon_outline(hr, self.camera.camera_position());
+            }
         }
-        if rs > 0.003 && rs < 12.0 {
+        if rs > 0.003 && rs < 12.0 && (self.cutaway || s.compactness < 1.0) {
             // A fixed mass radius is only a REFERENCE until the horizon reaches it.
             draw_wire_sphere(
                 Vec3::ZERO,
@@ -568,7 +558,7 @@ fn scene_scale(model: &StellarCollapse, follow: bool) -> f64 {
     let p = model.parameters();
     if follow {
         (p.initial_radius_m() * model.snapshot().scale.powf(0.90))
-            .max(2.4 * p.schwarzschild_radius_m())
+            .max((2.4 + 3.6 * f64::from(disk_progress(model))) * p.schwarzschild_radius_m())
             / 1.35
     } else {
         p.initial_radius_m() / 1.35
@@ -614,8 +604,28 @@ fn chrono_free_stamp() -> u128 {
         .as_nanos()
 }
 
-fn smoothstep(t: f32) -> f32 {
+fn disk_progress(model: &StellarCollapse) -> f32 {
+    let t = (model.snapshot().compactness.ln() / 5.0_f64.ln()).clamp(0.0, 1.0) as f32;
     t * t * (3.0 - 2.0 * t)
+}
+
+/// A diagrammatic silhouette marker on the areal-radius horizon; no photon
+/// ring or lensed shadow is implied. Mode 5 computes those light paths.
+fn draw_horizon_outline(radius: f32, camera: Vec3) {
+    let normal = camera.normalize();
+    let horizontal = normal.cross(Vec3::Y).normalize();
+    let vertical = normal.cross(horizontal);
+    for i in 0..128 {
+        let angle0 = i as f32 / 128.0 * std::f32::consts::TAU;
+        let angle1 = (i + 1) as f32 / 128.0 * std::f32::consts::TAU;
+        let point =
+            |angle: f32| radius * 1.005 * (horizontal * angle.cos() + vertical * angle.sin());
+        draw_line_3d(
+            point(angle0),
+            point(angle1),
+            Color::new(0.3, 0.85, 0.77, 0.6),
+        );
+    }
 }
 
 /// Color styling informed by outward radial photon energy loss. This is NOT

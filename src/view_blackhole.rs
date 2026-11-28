@@ -16,7 +16,6 @@ pub struct BlackHoleView {
     summary: crate::blackhole::ImageSummary,
     render_receiver: Option<Receiver<(f64, BlackHoleImage)>>,
     render_cancel: Option<Arc<AtomicBool>>,
-    ready: bool,
 }
 
 impl Default for BlackHoleView {
@@ -37,7 +36,6 @@ impl BlackHoleView {
             summary: crate::blackhole::ImageSummary::default(),
             render_receiver: None,
             render_cancel: None,
-            ready: false,
         };
         view.request_render();
         view
@@ -82,38 +80,11 @@ impl BlackHoleView {
                 self.image = Texture2D::from_rgba8(frame.width, frame.height, &frame.rgba);
                 self.image.set_filter(FilterMode::Linear);
                 self.summary = frame.summary;
-                self.ready = true;
                 self.render_cancel = None;
             }
             Ok(_) | Err(TryRecvError::Disconnected) => self.render_cancel = None,
             Err(TryRecvError::Empty) => self.render_receiver = Some(receiver),
         }
-    }
-
-    /// Share the calculated exterior with the formation scene, without its HUD.
-    /// This is a static exterior preview, not time-dependent stellar optics.
-    pub fn draw_scene(&mut self, bounds: Rect, opacity: f32) -> bool {
-        self.receive_render();
-        if !self.ready {
-            return false;
-        }
-        if opacity <= 0.0 {
-            return true;
-        }
-        let ratio = f32::from(IMAGE_WIDTH) / f32::from(IMAGE_HEIGHT);
-        let width = bounds.w.min(bounds.h * ratio);
-        let height = width / ratio;
-        draw_texture_ex(
-            &self.image,
-            bounds.x + (bounds.w - width) / 2.0,
-            bounds.y + (bounds.h - height) / 2.0,
-            Color::new(1.0, 1.0, 1.0, opacity),
-            DrawTextureParams {
-                dest_size: Some(vec2(width, height)),
-                ..Default::default()
-            },
-        );
-        true
     }
 
     pub fn draw(&mut self) {

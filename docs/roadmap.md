@@ -4,10 +4,10 @@
 
 The default and mode 4 now show the physical-units bright-star collapse lab.
 It follows a hypothetical solar analogue from a luminous surface through
-horizon crossing and into the same calculated exterior as mode 5. See the
+horizon crossing to an orbitable 3D black hole and illustrative disk. See the
 [collapse lab guide](collapse-lab.md) for controls, equations, primary sources,
-numerical exports, and the boundary between exact dust dynamics and the visual
-handoff to a static emitting-disk exterior. The earlier dimensionless compact
+numerical exports, and the boundary between exact dust dynamics, 3D styling,
+and the separately calculated ray-traced exterior in mode 5. The earlier dimensionless compact
 3D experiment is retained as mode 6. The historical week plan below describes
 the project's learning sequence; its previous mode-4 references are historical.
 
