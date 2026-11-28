@@ -1,5 +1,21 @@
 # Project roadmap
 
+## Current runnable milestone — November 28, 2026
+
+The default and mode 4 now show the physical-units bright-star collapse lab.
+It follows a hypothetical solar analogue from a luminous surface through
+horizon crossing to an orbitable 3D black hole and illustrative disk. See the
+[collapse lab guide](collapse-lab.md) for controls, equations, primary sources,
+numerical exports, and the boundary between exact dust dynamics, 3D styling,
+and the separately calculated ray-traced exterior in mode 5. The earlier dimensionless compact
+3D experiment is retained as mode 6. The historical week plan below describes
+the project's learning sequence; its previous mode-4 references are historical.
+
+This user-requested implementation checkpoint does not imply completion of a
+realistic stellar-evolution or relativistic hydrodynamics program. Pressure,
+an equation of state, realistic initial stellar structure, radiation/neutrinos,
+and a validated dynamical fluid solver remain separate scientific work.
+
 ## Aim and first scientific model
 
 Plan for five core weeks and a later spatial 3D extension, with room to spend
@@ -32,9 +48,9 @@ Schwarzschild spacetime with backward-traced light rays and a thin emitting
 disk. It makes the event-horizon capture region, photon sphere, shadow, and
 disk lensing visible. Its disk emissivity is a Newtonian prescription with
 relativistic photon energy shifts; it is not a self-consistent accretion-flow
-simulation or a rotating (Kerr) black hole. The collapsing dust sphere remains
-the time-dependent formation scene, while this mode depicts light around a
-black hole after formation.
+simulation or a rotating (Kerr) black hole. The 3D collapse mode now animates
+the star's surface fading behind a 3D horizon and brings in a visual disk at
+the display cutoff. Mode 5 remains available as a separate ray-traced image.
 
 ## How we work
 
@@ -52,11 +68,13 @@ Session records: [October 22, 2026](sessions/2026-10-22.md),
 [October 23, 2026](sessions/2026-10-23.md),
 [October 26, 2026](sessions/2026-10-26.md),
 [October 30, 2026](sessions/2026-10-30.md),
-[Week 8](sessions/2026-10-30-week-8.md), and
-[Weeks 9–10](sessions/2026-11-06-weeks-9-10.md), and
+[Week 8](sessions/2026-10-30-week-8.md),
+[Weeks 9–10](sessions/2026-11-06-weeks-9-10.md),
 [Weeks 11–14](sessions/2026-11-06-month-of-progress.md),
-[Weeks 15–27](sessions/2026-11-06-three-months.md), and
-[black-hole image mode](sessions/2026-11-06-three-months.md). Milestone 1 is complete,
+[Weeks 15–27](sessions/2026-11-06-three-months.md),
+[orbit-camera collapse view](sessions/2026-11-06-camera-orbit.md), and
+[black-hole image mode](sessions/2026-11-06-three-months.md).
+Milestone 1 is complete,
 including the fixed-timestep rendering-rate comparison. The current code contains the
 single-boundary collapse, spherical material boundaries, and analytic trajectory
 comparison for milestones 2–4. A selectable spatial 3D Newtonian particle model
@@ -95,7 +113,9 @@ see the mentoring agreement in `AGENTS.md`.
 | 16: Schwarzschild ray tracing | Trace camera pixels backward as null geodesics in a static Schwarzschild exterior; classify horizon capture, disk intersection, escape, and near-critical rays | Mode 5 shows a calculated shadow, photon sphere scale, lensed background, and thin disk | Check horizon 2M, photon sphere 3M, critical impact parameter 3√3M, ray classification counts, and image behavior at several inclinations |
 | 17: emitting disk and transfer | Add a stated thin-disk emissivity profile and local orbital motion; compute gravitational and Doppler energy shifts along rays | Disk brightness and color vary with radius and viewing inclination | Check limits at low orbital speed and large radius; document the Newtonian emissivity and simplified bolometric transfer |
 | 18: visual controls and model boundaries | Connect the static image to the existing mode selector; display units, observer radius, inclination, ray counts, and shortcuts | Switch between animated relativistic collapse (4) and the static black-hole image (5) | Verify the window remains responsive during generation, reset and inclination controls work, and all models stay clearly labeled as separate approximations |
-| 19–27: deepen and validate | Review ray tracing, resolution, disk transfer, and comparison to published Schwarzschild lensing results before choosing the next model | Improve scientific evidence before adding spin, disk dynamics, or fluid collapse | Measure integration and image-resolution sensitivity; preserve a small reproducible baseline and document limits before expanding to Kerr or relativistic hydrodynamics |
+| 19: orbit-camera collapse view | Add persistent spherical camera coordinates and camera-only controls to the analytic 3D collapse mode | Orbit around the star before and after horizon crossing; inspect a full 360° azimuth, tilt, and zoom | Confirm camera operations leave model time, radius, and compactness unchanged; check reset, pause, resize, and interaction at the display cutoff |
+| 20: 3D star-to-black-hole transition | Render a textured full sphere scaled by the analytic dust radius; after horizon crossing fade the stellar surface and reveal a 3D horizon, photon-sphere scale, and animated disk | The same 3D scene visibly evolves from a complete star to a black hole; orbit controls remain active throughout | Inspect the transition and camera at all stages; confirm physical radius/horizon diagnostics remain separate from the illustrative post-horizon surface fade and disk animation |
+| 21–39: deepen and validate | Review the analytic dust assumptions and visual camera behavior; then scope light propagation for the time-dependent collapse if desired | Keep the star's 3D shape, collapse physics, camera, and static black-hole ray tracer distinct | Visually inspect the full orbit and both collapse phases; quantify any later light-cone or redshift model against its stated assumptions before replacing the diagrammatic silhouette |
 
 Optional next phase: hydrostatic pressure and an equation of state, pressure
 loss as a collapse trigger, a spherical fluid solver, then relativistic

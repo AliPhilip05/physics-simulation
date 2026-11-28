@@ -1,0 +1,31 @@
+name: Rust validation
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust and checks
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: Format
+        run: cargo +stable fmt --check
+      - name: Lint all targets
+        run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - name: Scientific regression tests
+        run: cargo +stable test --locked
+      - name: Build the interactive application and report tool
+        run: cargo +stable build --locked --bins
+      - name: Export every physical preset without a window
+        run: |
+          cargo +stable run --locked --bin collapse_report -- --preset sun --samples 201 --output solar.csv
+          cargo +stable run --locked --bin collapse_report -- --preset core --samples 201 --output core.csv
+          cargo +stable run --locked --bin collapse_report -- --preset massive --samples 201 --output massive.csv
