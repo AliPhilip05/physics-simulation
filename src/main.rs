@@ -1,7 +1,9 @@
 mod blackhole;
 mod nbody;
+mod presentation;
 mod relativity;
 mod simulation;
+mod typography;
 mod view;
 mod view_3d;
 mod view_blackhole;
@@ -83,8 +85,8 @@ impl Model {
 fn window_conf() -> Conf {
     Conf {
         window_title: "Physics Simulation | Stellar Collapse".to_owned(),
-        window_width: 1360,
-        window_height: 900,
+        window_width: 1520,
+        window_height: 1000,
         window_resizable: true,
         high_dpi: true,
         sample_count: 4,
@@ -94,6 +96,7 @@ fn window_conf() -> Conf {
 
 #[macroquad::main(window_conf)]
 async fn main() {
+    typography::init();
     // The 3D annulus exceeds Macroquad's default 5,000-index draw-call limit.
     // Reserve enough for the complete mesh instead of silently clipping rings.
     gl_set_drawcall_buffer_capacity(16_384, 65_536);
@@ -109,12 +112,24 @@ async fn main() {
     let mut accumulator: f64 = 0.0;
     loop {
         let mut steps_this_frame: u32 = 0;
-        if is_key_pressed(KeyCode::Key1) {
+        let canvas = presentation::Canvas::screen();
+        let pointer =
+            vec2(mouse_position().0, mouse_position().1) * (canvas.width / screen_width());
+        let clicked_mode = if !matches!(model, Model::BlackHole)
+            && is_mouse_button_pressed(MouseButton::Left)
+            && (99.0..130.0).contains(&pointer.y)
+            && (24.0..canvas.width - 24.0).contains(&pointer.x)
+        {
+            Some(((pointer.x - 24.0) / ((canvas.width - 48.0) / 5.0)) as usize)
+        } else {
+            None
+        };
+        if is_key_pressed(KeyCode::Key1) || clicked_mode == Some(0) {
             model = Model::Stellar(StellarCollapse::default());
             stellar_view.reset_scene();
             accumulator = 0.0;
         }
-        if is_key_pressed(KeyCode::Key3) {
+        if is_key_pressed(KeyCode::Key3) || clicked_mode == Some(2) {
             model = Model::ThreeDimensional(ParticleCloud::default());
             accumulator = 0.0;
         }
@@ -123,19 +138,19 @@ async fn main() {
             stellar_view.reset_scene();
             accumulator = 0.0;
         }
-        if is_key_pressed(KeyCode::Key6) {
+        if is_key_pressed(KeyCode::Key6) || clicked_mode == Some(4) {
             model = Model::Relativistic(RelativisticCollapse::default());
             relativistic_view.reset_scene();
             accumulator = 0.0;
         }
-        if is_key_pressed(KeyCode::Key5) {
+        if is_key_pressed(KeyCode::Key5) || clicked_mode == Some(3) {
             model = Model::BlackHole;
             if black_hole_view.is_none() {
                 black_hole_view = Some(BlackHoleView::default());
             }
             accumulator = 0.0;
         }
-        if is_key_pressed(KeyCode::Key2) {
+        if is_key_pressed(KeyCode::Key2) || clicked_mode == Some(1) {
             model = Model::Spherical(Simulation::default());
             accumulator = 0.0;
         }
@@ -203,6 +218,9 @@ async fn main() {
             {
                 view.adjust_inclination(5.0);
             }
+        }
+        if is_key_pressed(KeyCode::F12) && !model.is_paused() {
+            model.toggle_pause();
         }
         if is_key_pressed(KeyCode::Space) && !model.is_stopped() {
             model.toggle_pause();

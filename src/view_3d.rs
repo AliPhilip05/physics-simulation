@@ -1,309 +1,256 @@
-use macroquad::prelude::*;
-
 use crate::nbody::{
-    PARTICLE_STUDY_DT, PARTICLE_STUDY_TIME, PLUMMER_SOFTENING, ParticleCloud, ParticleCountResult,
-    TimestepResult, VALIDATION_TIME,
+    PARTICLE_STUDY_TIME, PLUMMER_SOFTENING, ParticleCloud, ParticleCountResult, TimestepResult,
+    VALIDATION_TIME,
 };
+use crate::{
+    presentation::{self as ui, BLUE, Canvas, DARK, INK, Layout, MUTED, ORANGE},
+    typography::{draw_text as text, heading},
+};
+use macroquad::prelude::*;
 
 pub fn draw(
     cloud: &ParticleCloud,
-    steps_this_frame: u32,
+    updates: u32,
     convergence: &[TimestepResult; 3],
-    particle_number_comparison: &[ParticleCountResult; 4],
+    comparison: &[ParticleCountResult; 4],
 ) {
-    clear_background(Color::from_rgba(8, 12, 22, 255));
-    let camera_distance = (cloud.outer_radius() * 3.5).clamp(0.75, 8.0) as f32;
-    let particle_radius = (cloud.outer_radius() * 0.025).clamp(0.003, 0.025) as f32;
+    board(cloud, updates, convergence, comparison, &Canvas::screen());
+    if is_key_pressed(KeyCode::F12) {
+        let metadata = format!(
+            "model=Newtonian equal-mass softened N-body\nunits=G=M=R0=1\nsolver=velocity Verlet; Plummer softening\nN={}\nsoftening_R0={PLUMMER_SOFTENING}\ntime_t0={:.16e}\nrms_radius_R0={:.16e}\nenergy_error={:.16e}\noblate={}\nrotating={}\n",
+            cloud.particle_count(),
+            cloud.elapsed,
+            cloud.rms_radius(),
+            cloud.absolute_energy_error(),
+            cloud.is_oblate(),
+            cloud.is_rotating()
+        );
+        ui::announce_export(ui::export("nbody", &metadata, |c| {
+            board(cloud, updates, convergence, comparison, c)
+        }));
+    }
+}
+fn board(
+    cloud: &ParticleCloud,
+    updates: u32,
+    convergence: &[TimestepResult; 3],
+    comparison: &[ParticleCountResult; 4],
+    canvas: &Canvas,
+) {
+    ui::header(
+        canvas,
+        "Collisionless gravitational collapse",
+        "Three-dimensional N-body experiment · softened pair gravity · normalized units",
+        2,
+    );
+    let l = Layout::new(canvas.width, canvas.height);
+    ui::rows(
+        l.sidebar,
+        "Particle state",
+        &[
+            (
+                "Status",
+                cloud
+                    .status
+                    .unwrap_or(if cloud.paused { "Paused" } else { "Running" })
+                    .into(),
+            ),
+            ("Particles N", cloud.particle_count().to_string()),
+            ("Time t / t₀", format!("{:.4}", cloud.elapsed)),
+            ("RMS radius / R₀", format!("{:.5}", cloud.rms_radius())),
+            (
+                "Shape / spin",
+                format!(
+                    "{} / {}",
+                    if cloud.is_oblate() {
+                        "Oblate"
+                    } else {
+                        "Spherical"
+                    },
+                    if cloud.is_rotating() { "On" } else { "Off" }
+                ),
+            ),
+            (
+                "Minor / major principal extent",
+                format!("{:.5}", cloud.minor_to_major_axis_ratio()),
+            ),
+            (
+                "Absolute total-energy drift",
+                format!("{:.3e}", cloud.absolute_energy_error()),
+            ),
+            (
+                "Center-of-mass offset / R₀",
+                format!("{:.3e}", cloud.center_of_mass_offset()),
+            ),
+            (
+                "Total momentum magnitude",
+                format!("{:.3e}", cloud.total_momentum_magnitude()),
+            ),
+            (
+                "Total angular momentum",
+                format!("{:.3e}", cloud.total_angular_momentum_magnitude()),
+            ),
+            ("Accepted updates this frame", updates.to_string()),
+        ],
+    );
+    let r = l.scene;
+    draw_rectangle(r.x, r.y, r.w, r.h, DARK);
+    let distance = (cloud.outer_radius() * 3.5).clamp(0.75, 8.0) as f32;
     set_camera(&Camera3D {
-        position: vec3(
-            0.60 * camera_distance,
-            0.47 * camera_distance,
-            0.68 * camera_distance,
-        ),
-        target: vec3(0.0, 0.0, 0.0),
-        up: vec3(0.0, 1.0, 0.0),
+        position: vec3(0.60 * distance, 0.47 * distance, 0.68 * distance),
+        target: Vec3::ZERO,
+        up: Vec3::Y,
+        aspect: Some(r.w / r.h),
+        viewport: Some(canvas.viewport(r)),
+        render_target: canvas.target.clone(),
         ..Default::default()
     });
-
-    draw_grid(12, 0.25, DARKGRAY, Color::from_rgba(53, 64, 82, 255));
-    draw_line_3d(vec3(-1.15, 0.0, 0.0), vec3(1.15, 0.0, 0.0), RED);
-    draw_line_3d(vec3(0.0, -1.15, 0.0), vec3(0.0, 1.15, 0.0), GREEN);
-    draw_line_3d(vec3(0.0, 0.0, -1.15), vec3(0.0, 0.0, 1.15), BLUE);
-
+    draw_grid(
+        8,
+        0.25,
+        Color::new(0.12, 0.17, 0.23, 1.0),
+        Color::new(0.18, 0.23, 0.29, 1.0),
+    );
+    let radius = (cloud.outer_radius() * 0.025).clamp(0.003, 0.025) as f32;
     for particle in cloud.particles() {
-        let position = particle.position();
-        let color = Color::new(
-            (0.82 + 0.16 * position[2]).clamp(0.0, 1.0) as f32,
-            (0.38 + 0.18 * (position[1] + 1.0)).clamp(0.0, 1.0) as f32,
-            (0.20 + 0.12 * (position[0] + 1.0)).clamp(0.0, 1.0) as f32,
-            1.0,
-        );
-        draw_sphere(
-            vec3(position[0] as f32, position[1] as f32, position[2] as f32),
-            particle_radius,
+        let p = particle.position();
+        draw_sphere_ex(
+            vec3(p[0] as f32, p[1] as f32, p[2] as f32),
+            radius,
             None,
-            color,
-        );
-    }
-
-    set_default_camera();
-    let status = match cloud.status {
-        None if cloud.paused => "PAUSED".to_owned(),
-        None => "RUNNING".to_owned(),
-        Some(reason) => format!("STOPPED: {reason}"),
-    };
-    draw_rectangle(14.0, 12.0, 530.0, 370.0, Color::from_rgba(8, 12, 22, 220));
-    draw_text(
-        "3D NEWTONIAN COLLAPSE | N-BODY MODEL",
-        26.0,
-        40.0,
-        23.0,
-        WHITE,
-    );
-    draw_text(&status, 26.0, 68.0, 19.0, GRAY);
-    draw_text(
-        format!("PARTICLES: {} | TOTAL MASS: 1", cloud.particle_count()),
-        26.0,
-        98.0,
-        18.0,
-        GOLD,
-    );
-    draw_text(
-        format!("TIME t / t0: {:.3}", cloud.elapsed),
-        26.0,
-        124.0,
-        18.0,
-        BLUE,
-    );
-    draw_text(
-        format!("RMS RADIUS / R0: {:.4}", cloud.rms_radius()),
-        26.0,
-        150.0,
-        18.0,
-        GOLD,
-    );
-    draw_text(
-        format!(
-            "ABSOLUTE TOTAL-ENERGY ERROR: {:.3e}",
-            cloud.absolute_energy_error()
-        ),
-        26.0,
-        176.0,
-        17.0,
-        GOLD,
-    );
-    draw_text(
-        format!(
-            "PLUMMER SOFTENING: {:.3} R0 | UPDATES THIS FRAME: {steps_this_frame}",
-            PLUMMER_SOFTENING
-        ),
-        26.0,
-        202.0,
-        15.0,
-        GRAY,
-    );
-    draw_text(
-        format!(
-            "CENTER-OF-MASS OFFSET: {:.3e}",
-            cloud.center_of_mass_offset()
-        ),
-        26.0,
-        228.0,
-        16.0,
-        SKYBLUE,
-    );
-    draw_text(
-        format!(
-            "TOTAL MOMENTUM MAGNITUDE: {:.3e}",
-            cloud.total_momentum_magnitude()
-        ),
-        26.0,
-        252.0,
-        16.0,
-        SKYBLUE,
-    );
-    draw_text(
-        "Collisionless particles | no pressure | Newtonian gravity",
-        26.0,
-        278.0,
-        14.0,
-        GRAY,
-    );
-    let extents = cloud.principal_rms_extents();
-    draw_text(
-        format!(
-            "START: {} | SOLID-BODY ROTATION: {}",
-            if cloud.is_oblate() {
-                "OBLATE"
-            } else {
-                "SPHERICAL"
+            Color::new(1.0, 0.68, 0.31, 1.0),
+            DrawSphereParams {
+                rings: 12,
+                slices: 16,
+                ..Default::default()
             },
-            if cloud.is_rotating() { "ON" } else { "OFF" }
-        ),
-        26.0,
-        306.0,
-        14.0,
-        SKYBLUE,
-    );
-    draw_text(
-        format!(
-            "PRINCIPAL RMS EXTENTS: {:.3} {:.3} {:.3}",
-            extents[0], extents[1], extents[2]
-        ),
-        26.0,
-        328.0,
-        14.0,
-        SKYBLUE,
-    );
-    draw_text(
-        format!(
-            "MINOR / MAJOR: {:.3} | ANGULAR MOMENTUM: {:.3e}",
-            cloud.minor_to_major_axis_ratio(),
-            cloud.total_angular_momentum_magnitude()
-        ),
-        26.0,
-        350.0,
-        14.0,
-        SKYBLUE,
-    );
-
-    draw_rectangle(580.0, 12.0, 405.0, 135.0, Color::from_rgba(8, 12, 22, 220));
-    draw_text(
-        format!("COMMON-TIME STUDY AT t/t0 = {VALIDATION_TIME:.2}"),
-        594.0,
-        40.0,
-        16.0,
-        WHITE,
-    );
-    draw_text(
-        "dt       RMS-radius error      |energy error|",
-        594.0,
-        64.0,
-        14.0,
-        GRAY,
-    );
-    for (index, result) in convergence.iter().enumerate() {
-        draw_text(
-            format!(
-                "{:.4}      {:.3e}          {:.3e}",
-                result.dt, result.rms_radius_error, result.absolute_energy_error
-            ),
-            594.0,
-            88.0 + index as f32 * 19.0,
-            14.0,
-            SKYBLUE,
         );
     }
-    draw_history_panel(cloud, 580.0, 162.0, 405.0, 220.0);
-    draw_particle_number_panel(particle_number_comparison, 580.0, 394.0, 405.0, 220.0);
-    draw_text(
-        "3: particles | 2: shells | 4: collapse | 5: black hole | A: shape | V: spin | N: count | Space: pause | R: reset",
-        20.0,
-        screen_height() - 20.0,
-        17.0,
+    canvas.activate();
+    heading(
+        "a  Spatial particle distribution",
+        r.x + 17.0,
+        r.y + 27.0,
+        18.0,
         WHITE,
     );
-}
-
-fn draw_history_panel(cloud: &ParticleCloud, x: f32, y: f32, width: f32, height: f32) {
-    draw_rectangle(x, y, width, height, Color::from_rgba(8, 12, 22, 220));
-    draw_text("RECENT COLLAPSE HISTORY", x + 14.0, y + 22.0, 15.0, WHITE);
-    draw_text("RMS radius / initial", x + 14.0, y + 42.0, 12.0, GOLD);
-    draw_text("minor / major", x + 170.0, y + 42.0, 12.0, SKYBLUE);
-
+    text(
+        "Equal masses · true 3D positions · adaptive view scale",
+        r.x + 17.0,
+        r.y + 49.0,
+        14.0,
+        LIGHTGRAY,
+    );
+    text(
+        format!("Plummer softening ε = {PLUMMER_SOFTENING:.3} R₀"),
+        r.x + 17.0,
+        r.y + r.h - 16.0,
+        13.0,
+        WHITE,
+    );
     let history = cloud.diagnostic_history();
-    if history.len() < 2 {
-        return;
-    }
-    let left = x + 28.0;
-    let right = x + width - 14.0;
-    let top = y + 56.0;
-    let bottom = y + height - 28.0;
-    draw_line(left, top, left, bottom, 1.0, GRAY);
-    draw_line(left, bottom, right, bottom, 1.0, GRAY);
-    let first_time = history.front().unwrap().time;
-    let last_time = history.back().unwrap().time;
-    let time_span = (last_time - first_time).max(f64::EPSILON);
-    let initial_radius = history.front().unwrap().rms_radius.max(f64::EPSILON);
-    let point = |sample: &crate::nbody::DiagnosticSample, shape: bool| {
-        let fraction = ((sample.time - first_time) / time_span) as f32;
-        let value = if shape {
-            sample.minor_to_major_ratio
-        } else {
-            (sample.rms_radius / initial_radius).min(1.05)
-        } as f32;
-        let maximum = if shape { 1.0 } else { 1.05 };
-        (
-            left + fraction * (right - left),
-            bottom - value / maximum * (bottom - top),
-        )
-    };
-    for (shape, color) in [(false, GOLD), (true, SKYBLUE)] {
-        for pair in history.as_slices().0.windows(2) {
-            let (x1, y1) = point(&pair[0], shape);
-            let (x2, y2) = point(&pair[1], shape);
-            draw_line(x1, y1, x2, y2, 2.0, color);
-        }
-        let wrapped = history.as_slices().1;
-        for pair in wrapped.windows(2) {
-            let (x1, y1) = point(&pair[0], shape);
-            let (x2, y2) = point(&pair[1], shape);
-            draw_line(x1, y1, x2, y2, 2.0, color);
-        }
-        if !history.as_slices().0.is_empty() && !history.as_slices().1.is_empty() {
-            let (x1, y1) = point(history.as_slices().0.last().unwrap(), shape);
-            let (x2, y2) = point(history.as_slices().1.first().unwrap(), shape);
-            draw_line(x1, y1, x2, y2, 2.0, color);
+    let start = history.front().map_or(0.0, |s| s.time);
+    let end = history.back().map_or(0.2, |s| s.time).max(start + 0.2);
+    let ymax = history.iter().map(|s| s.rms_radius).fold(1.0_f64, f64::max) * 1.05;
+    let a = ui::axes(
+        l.plot_a,
+        "b  Radius and principal shape",
+        "Model time t / t₀",
+        "Dimensionless value",
+        (start, end),
+        (0.0, ymax),
+    );
+    // R0 is the fixed initial outer radius; never renormalize a rolling window
+    // to its first sample, which would change the meaning of the ordinate.
+    for (before, after) in history.iter().zip(history.iter().skip(1)) {
+        for shape in [false, true] {
+            let value = |s: &crate::nbody::DiagnosticSample| {
+                if shape {
+                    s.minor_to_major_ratio
+                } else {
+                    s.rms_radius
+                }
+            };
+            let p = ui::project(a, (before.time, value(before)), (start, end), (0.0, ymax));
+            let q = ui::project(a, (after.time, value(after)), (start, end), (0.0, ymax));
+            if shape {
+                ui::dashed(p, q, ORANGE);
+            } else {
+                ui::line(p, q, BLUE, 1.8);
+            }
         }
     }
-    draw_text(
-        format!("t/t0 {:.2} to {:.2}", first_time, last_time),
+    ui::key_line(
+        "RMS / R₀",
+        l.plot_a.x + 70.0,
+        l.plot_a.y + 47.0,
+        BLUE,
+        false,
+    );
+    ui::key_line(
+        "Minor / major",
+        l.plot_a.x + 190.0,
+        l.plot_a.y + 47.0,
+        ORANGE,
+        true,
+    );
+    let r = l.plot_b;
+    ui::panel(r, "c  Numerical validation");
+    let gap = 15.0;
+    let half = (r.w - 3.0 * gap) / 2.0;
+    let left = r.x + gap;
+    let right = left + half + gap;
+    text(
+        format!("Timestep · t/t₀={VALIDATION_TIME:.1}"),
         left,
-        y + height - 8.0,
-        11.0,
-        GRAY,
+        r.y + 53.0,
+        13.0,
+        MUTED,
     );
-}
-
-fn draw_particle_number_panel(
-    comparison: &[ParticleCountResult; 4],
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-) {
-    draw_rectangle(x, y, width, height, Color::from_rgba(8, 12, 22, 220));
-    draw_text(
-        format!("FINITE-N STUDY | t/t0={PARTICLE_STUDY_TIME:.2} | dt={PARTICLE_STUDY_DT:.3}"),
-        x + 14.0,
-        y + 24.0,
-        14.0,
-        WHITE,
+    text(
+        format!("Finite N · t/t₀={PARTICLE_STUDY_TIME:.1}"),
+        right,
+        r.y + 53.0,
+        13.0,
+        MUTED,
     );
-    draw_text(
-        "N       |delta RMS radius|      |delta shape ratio|",
-        x + 14.0,
-        y + 48.0,
-        12.0,
-        GRAY,
-    );
-    for (index, result) in comparison.iter().enumerate() {
-        draw_text(
-            format!(
-                "{:<4}    {:.3e}              {:.3e}",
-                result.count, result.rms_radius_difference, result.shape_ratio_difference
-            ),
-            x + 14.0,
-            y + 75.0 + index as f32 * 23.0,
-            13.0,
-            SKYBLUE,
+    text("Δt/t₀", left, r.y + 79.0, 13.0, INK);
+    ui::right("RMS error", left + half, r.y + 79.0, 13.0, INK);
+    text("N", right, r.y + 79.0, 13.0, INK);
+    ui::right("ΔRMS", right + half, r.y + 79.0, 13.0, INK);
+    for (i, c) in convergence.iter().enumerate() {
+        let y = r.y + 104.0 + i as f32 * 24.0;
+        text(format!("{:.4}", c.dt), left, y, 14.0, INK);
+        ui::right(
+            &format!("{:.2e}", c.rms_radius_error),
+            left + half,
+            y,
+            14.0,
+            INK,
         );
     }
-    draw_text(
-        "Differences use the largest sample as reference; not a continuum solution.",
-        x + 14.0,
-        y + height - 14.0,
-        10.0,
-        GRAY,
+    for (i, c) in comparison.iter().enumerate() {
+        let y = r.y + 104.0 + i as f32 * 24.0;
+        text(c.count.to_string(), right, y, 14.0, INK);
+        ui::right(
+            &format!("{:.2e}", c.rms_radius_difference),
+            right + half,
+            y,
+            14.0,
+            INK,
+        );
+    }
+    text(
+        "Largest N is a finite reference, not a continuum solution.",
+        r.x + 15.0,
+        r.y + r.h - 15.0,
+        12.0,
+        MUTED,
+    );
+    ui::footer(
+        canvas,
+        "Model scope: collisionless Newtonian particles, not a fluid star or a relativistic black-hole calculation.",
+        "G = M = R₀ = 1; t₀ = √(R₀³ / GM). Equal-mass tracers, fixed softening, no pressure or radiation transport.",
+        "A  sphere/oblate     V  rotation     N  particle count     Space  play/pause     R  reset     F12  4K figure",
     );
 }
