@@ -1,3 +1,5 @@
+use crate::presentation::{self as ui, BLUE, Canvas, DARK, INK, Layout, ORANGE};
+use crate::typography::{draw_text as text, heading};
 use macroquad::prelude::*;
 
 use crate::blackhole::{DISK_INNER_RADIUS, DISK_OUTER_RADIUS, EVENT_HORIZON_RADIUS};
@@ -10,8 +12,8 @@ const MAX_CAMERA_DISTANCE: f32 = 14.0;
 const ORBIT_SENSITIVITY: f32 = 0.008;
 const KEYBOARD_ORBIT_SPEED: f32 = 1.6;
 const POST_HORIZON_VISUAL_SECONDS: f32 = 2.4;
-const STAR_TEXTURE_WIDTH: u16 = 384;
-const STAR_TEXTURE_HEIGHT: u16 = 192;
+const STAR_TEXTURE_WIDTH: u16 = 2048;
+const STAR_TEXTURE_HEIGHT: u16 = 1024;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct OrbitCamera {
@@ -102,7 +104,13 @@ impl RelativisticView {
             self.camera.reset();
         }
         let frame_dt = get_frame_time().min(0.05);
-        self.camera.update(frame_dt);
+        let canvas = Canvas::screen();
+        let l = Layout::new(canvas.width, canvas.height);
+        let pointer =
+            vec2(mouse_position().0, mouse_position().1) * (canvas.width / screen_width());
+        if l.scene.contains(pointer) {
+            self.camera.update(frame_dt);
+        }
         if collapse.horizon_crossed() {
             self.post_horizon_elapsed =
                 (self.post_horizon_elapsed + frame_dt).min(POST_HORIZON_VISUAL_SECONDS);
@@ -123,9 +131,77 @@ impl RelativisticView {
         }
     }
 
-    pub fn draw(&mut self, collapse: &RelativisticCollapse, steps_this_frame: u32) {
+    pub fn draw(&mut self, collapse: &RelativisticCollapse, updates: u32) {
         self.ensure_star_texture();
-        clear_background(Color::from_rgba(4, 7, 18, 255));
+        self.board(collapse, updates, &Canvas::screen());
+        if is_key_pressed(KeyCode::F12) {
+            let metadata = format!(
+                "model=Oppenheimer-Snyder compact dimensionless dust\nsolver=analytic\ninitial_compactness={INITIAL_COMPACTNESS}\nproper_time_t0={:.16e}\nsurface_radius_R0={:.16e}\ncutoff_R0={MIN_DISPLAY_SCALE}\ncamera={:?}\ndisk=illustrative, not evolved matter\n",
+                collapse.elapsed,
+                collapse.surface_radius_ratio(),
+                self.camera.camera_position()
+            );
+            ui::announce_export(ui::export("compact-dust", &metadata, |c| {
+                self.board(collapse, updates, c)
+            }));
+        }
+    }
+    fn board(&self, collapse: &RelativisticCollapse, updates: u32, canvas: &Canvas) {
+        ui::header(
+            canvas,
+            "Compact relativistic dust collapse",
+            "Oppenheimer–Snyder analytic benchmark · dimensionless compactness C₀ = 0.1",
+            4,
+        );
+        let l = Layout::new(canvas.width, canvas.height);
+        ui::rows(
+            l.sidebar,
+            "Dimensionless state",
+            &[
+                (
+                    "Status",
+                    if collapse.status.is_some() {
+                        "Display cutoff reached"
+                    } else if collapse.paused {
+                        "Paused"
+                    } else {
+                        "Collapsing"
+                    }
+                    .into(),
+                ),
+                (
+                    "Comoving proper time τ / t₀",
+                    format!("{:.5}", collapse.elapsed),
+                ),
+                (
+                    "Surface areal radius R / R₀",
+                    format!("{:.5}", collapse.surface_radius_ratio()),
+                ),
+                (
+                    "Schwarzschild radius Rs / R₀",
+                    format!("{:.3}", collapse.schwarzschild_radius_ratio()),
+                ),
+                (
+                    "Surface compactness Rs / R",
+                    format!("{:.5}", collapse.compactness()),
+                ),
+                (
+                    "Surface-crossing proper time / t₀",
+                    format!("{:.5}", RelativisticCollapse::horizon_crossing_time()),
+                ),
+                (
+                    "Singularity proper time / t₀",
+                    format!("{FREE_FALL_TIME:.5}"),
+                ),
+                (
+                    "Finite display cutoff",
+                    format!("R / R₀ = {MIN_DISPLAY_SCALE:.2}"),
+                ),
+                ("Accepted updates this frame", updates.to_string()),
+            ],
+        );
+        let r = l.scene;
+        draw_rectangle(r.x, r.y, r.w, r.h, DARK);
         let transition = smoothstep(self.post_horizon_elapsed / POST_HORIZON_VISUAL_SECONDS);
         draw_3d_collapse_scene(
             collapse,
@@ -133,115 +209,72 @@ impl RelativisticView {
             self.star_texture.as_ref(),
             transition,
             self.disk_rotation,
+            canvas,
+            r,
         );
-        let height = screen_height();
-
-        let status = if collapse.horizon_crossed() && transition >= 1.0 {
-            "3D BLACK HOLE FORMED | DISK VISIBLE"
-        } else if collapse.horizon_crossed() {
-            "HORIZON CROSSED | STAR TRANSFORMING"
-        } else if let Some(reason) = collapse.status {
-            reason
-        } else if collapse.paused {
-            "PAUSED"
-        } else {
-            "COLLAPSING"
-        };
-        draw_rectangle(16.0, 14.0, 530.0, 326.0, Color::from_rgba(7, 12, 25, 226));
-        draw_text("OPPENHEIMER–SNYDER DUST COLLAPSE", 29.0, 42.0, 22.0, WHITE);
-        draw_text(status, 29.0, 72.0, 17.0, SKYBLUE);
-        draw_text(
-            format!("SURFACE R / R0: {:.4}", collapse.surface_radius_ratio()),
-            29.0,
-            108.0,
+        heading(
+            "a  Compact dust sphere in three dimensions",
+            r.x + 17.0,
+            r.y + 27.0,
             18.0,
-            GOLD,
-        );
-        draw_text(
-            format!(
-                "SCHWARZSCHILD Rs / R0: {:.3}",
-                collapse.schwarzschild_radius_ratio()
-            ),
-            29.0,
-            133.0,
-            18.0,
-            SKYBLUE,
-        );
-        draw_text(
-            format!(
-                "SURFACE COMPACTNESS 2GM/(Rc²): {:.3}",
-                collapse.compactness()
-            ),
-            29.0,
-            158.0,
-            17.0,
-            GOLD,
-        );
-        draw_text(
-            format!("COMOVING PROPER TIME t/t0: {:.3}", collapse.elapsed),
-            29.0,
-            183.0,
-            17.0,
             WHITE,
         );
-        draw_text(
-            format!(
-                "SURFACE HORIZON-CROSSING TIME: {:.3} t0",
-                RelativisticCollapse::horizon_crossing_time()
-            ),
-            29.0,
-            208.0,
-            15.0,
+        text(
+            "Orbitable areal-radius diagram · illustrative emission and external disk",
+            r.x + 17.0,
+            r.y + 49.0,
+            14.0,
+            LIGHTGRAY,
+        );
+        text(
+            "Drag / arrows: orbit · wheel: zoom · C: camera reset",
+            r.x + 17.0,
+            r.y + r.h - 16.0,
+            13.0,
             WHITE,
         );
-        draw_text(
-            format!("ACCEPTED UPDATES THIS FRAME: {steps_this_frame}"),
-            29.0,
-            233.0,
-            15.0,
-            GRAY,
+        let a = ui::axes(
+            l.plot_a,
+            "b  Surface and Schwarzschild radius",
+            "Comoving proper time τ / t₀",
+            "Areal radius / R₀",
+            (0.0, FREE_FALL_TIME),
+            (0.0, 1.0),
         );
-        draw_text(
-            format!(
-                "CAMERA AZ / ELEV / DIST: {:.0}° / {:.0}° / {:.1}",
-                self.camera.yaw.to_degrees(),
-                self.camera.elevation.to_degrees(),
-                self.camera.distance
-            ),
-            29.0,
-            258.0,
-            14.0,
-            SKYBLUE,
-        );
-        draw_text(
-            "Textured 3D dust star | analytic collapse | illustrative BH disk",
-            29.0,
-            282.0,
-            14.0,
-            GRAY,
-        );
-        draw_text(
-            format!("Display stops at R/R0 = {MIN_DISPLAY_SCALE:.2}, before singularity"),
-            29.0,
-            306.0,
-            14.0,
-            GRAY,
-        );
-
-        draw_surface_history(collapse);
-        draw_text(
-            "Drag: orbit | Wheel: zoom | A/D or ←/→: orbit | W/S or ↑/↓: tilt | C: camera | Space: pause | R: reset",
-            22.0,
-            height - 20.0,
-            15.0,
-            WHITE,
-        );
-        draw_text(
-            "4: replay collapse | 5: ray-traced BH image | 2: shells | 3: particles | Esc: close",
-            22.0,
-            height - 42.0,
-            14.0,
-            GRAY,
+        let point = |t: f64, r: f64| ui::project(a, (t, r), (0.0, FREE_FALL_TIME), (0.0, 1.0));
+        let h1 = point(0.0, INITIAL_COMPACTNESS);
+        let h2 = point(FREE_FALL_TIME, INITIAL_COMPACTNESS);
+        ui::dashed(h1, h2, INK);
+        text("Rs", h1.x + 5.0, h1.y - 6.0, 12.0, INK);
+        for pair in collapse.trajectory().windows(2) {
+            ui::line(
+                point(pair[0].time, pair[0].radius),
+                point(pair[1].time, pair[1].radius),
+                BLUE,
+                2.0,
+            );
+        }
+        let current = point(collapse.elapsed, collapse.surface_radius_ratio());
+        draw_circle(current.x, current.y, 3.5, ORANGE);
+        let r = l.plot_b;
+        ui::panel(r, "c  Model interpretation");
+        for (i, line) in [
+            "Uniform, pressureless, nonrotating matter.",
+            "Exact surface trajectory in comoving proper time.",
+            "No stellar equation of state or nuclear evolution.",
+            "The cutoff occurs before the singularity.",
+            "The disk is a separate illustrative overlay.",
+        ]
+        .iter()
+        .enumerate()
+        {
+            text(line, r.x + 17.0, r.y + 58.0 + i as f32 * 29.0, 14.0, INK);
+        }
+        ui::footer(
+            canvas,
+            "Model scope: analytic homogeneous dust; no numerical Einstein evolution or realistic stellar interior.",
+            "t₀ = √(R₀³ / GM). No physical mass or radius is assigned in this compact benchmark; use mode 4 for SI scales.",
+            "Space  play/pause     R  reset     Drag / arrows  orbit     Wheel  zoom     C  camera reset     F12  4K figure",
         );
     }
 }
@@ -252,6 +285,8 @@ fn draw_3d_collapse_scene(
     star_texture: Option<&Texture2D>,
     transformation: f32,
     disk_rotation: f32,
+    canvas: &Canvas,
+    area: Rect,
 ) {
     let surface_radius = (1.35 * collapse.surface_radius_ratio()) as f32;
     let horizon_radius = (1.35 * INITIAL_COMPACTNESS) as f32;
@@ -259,16 +294,12 @@ fn draw_3d_collapse_scene(
         position: orbit.camera_position(),
         target: vec3(0.0, 0.0, 0.0),
         up: vec3(0.0, 1.0, 0.0),
+        aspect: Some(area.w / area.h),
+        viewport: Some(canvas.viewport(area)),
+        render_target: canvas.target.clone(),
         ..Default::default()
     });
 
-    draw_starfield_3d();
-    draw_grid(
-        18,
-        0.5,
-        Color::from_rgba(21, 32, 51, 110),
-        Color::from_rgba(31, 43, 64, 150),
-    );
     if collapse.horizon_crossed() {
         let disk_inner = horizon_radius * (DISK_INNER_RADIUS / EVENT_HORIZON_RADIUS) as f32;
         let disk_outer = horizon_radius * (DISK_OUTER_RADIUS / EVENT_HORIZON_RADIUS) as f32;
@@ -291,6 +322,7 @@ fn draw_3d_collapse_scene(
                 horizon_radius * 1.01,
                 Color::new(1.0, 0.92, 0.76, star_alpha),
                 star_texture,
+                orbit.camera_position(),
             );
         }
         draw_wire_sphere(
@@ -302,7 +334,9 @@ fn draw_3d_collapse_scene(
         );
     } else {
         let temperature = (1.0 - collapse.surface_radius_ratio() as f32).clamp(0.0, 1.0);
-        for layer in (1..=5).rev() {
+        let color = Color::new(1.0, 0.93, 0.78, 1.0);
+        draw_textured_star(surface_radius, color, star_texture, orbit.camera_position());
+        for layer in 1..=5 {
             let glow_radius = surface_radius * (1.0 + layer as f32 * 0.035);
             draw_sphere(
                 vec3(0.0, 0.0, 0.0),
@@ -311,8 +345,6 @@ fn draw_3d_collapse_scene(
                 Color::new(1.0, 0.2 + temperature * 0.24, 0.02, 0.025),
             );
         }
-        let color = Color::new(1.0, 0.72 - temperature * 0.18, 0.78, 1.0);
-        draw_textured_star(surface_radius, color, star_texture);
         draw_wire_sphere(
             vec3(0.0, 0.0, 0.0),
             surface_radius * 1.003,
@@ -328,25 +360,60 @@ fn draw_3d_collapse_scene(
             Color::from_rgba(111, 205, 255, 210),
         );
     }
-    set_default_camera();
+    canvas.activate();
 }
 
-fn draw_textured_star(radius: f32, color: Color, texture: Option<&Texture2D>) {
-    if let Some(texture) = texture {
-        draw_sphere_ex(
-            Vec3::ZERO,
-            radius,
-            Some(texture),
-            color,
-            DrawSphereParams {
-                rings: 48,
-                slices: 96,
-                ..Default::default()
-            },
-        );
-    } else {
-        draw_sphere(Vec3::ZERO, radius, None, color);
+/// Correct equirectangular UVs with a continuous longitude seam. Macroquad's
+/// generic sphere maps latitude to u; this surface texture uses longitude u.
+/// Limb shading is illustrative rather than calibrated radiation transport.
+pub(crate) fn draw_textured_star(
+    radius: f32,
+    color: Color,
+    texture: Option<&Texture2D>,
+    camera: Vec3,
+) {
+    const RINGS: usize = 64;
+    const SLICES: usize = 128;
+    let mut vertices = Vec::with_capacity((RINGS + 1) * (SLICES + 1));
+    let mut indices = Vec::with_capacity(RINGS * SLICES * 6);
+    for i in 0..=RINGS {
+        let v = i as f32 / RINGS as f32;
+        let theta = v * std::f32::consts::PI;
+        for j in 0..=SLICES {
+            let u = j as f32 / SLICES as f32;
+            let phi = u * std::f32::consts::TAU;
+            let normal = vec3(
+                theta.sin() * phi.cos(),
+                theta.cos(),
+                theta.sin() * phi.sin(),
+            );
+            let position = normal * radius;
+            let mu = normal.dot((camera - position).normalize()).max(0.0);
+            let brightness = 0.35 + 0.65 * mu.sqrt();
+            vertices.push(Vertex::new2(
+                position,
+                vec2(u, v),
+                Color::new(
+                    color.r * brightness,
+                    color.g * brightness,
+                    color.b * brightness,
+                    color.a,
+                ),
+            ));
+        }
     }
+    for i in 0..RINGS {
+        for j in 0..SLICES {
+            let a = (i * (SLICES + 1) + j) as u16;
+            let b = a + (SLICES + 1) as u16;
+            indices.extend_from_slice(&[a, b, a + 1, a + 1, b, b + 1]);
+        }
+    }
+    draw_mesh(&Mesh {
+        vertices,
+        indices,
+        texture: texture.cloned(),
+    });
 }
 
 pub(crate) fn make_star_texture() -> Texture2D {
@@ -357,9 +424,10 @@ pub(crate) fn make_star_texture() -> Texture2D {
         let v = y as f32 / height as f32;
         for x in 0..width {
             let u = x as f32 / width as f32;
-            let granulation = value_noise(u, v, 24, 12) * 0.52
-                + value_noise(u, v, 48, 24) * 0.30
-                + value_noise(u, v, 96, 48) * 0.18;
+            let granulation = value_noise(u, v, 24, 12) * 0.30
+                + value_noise(u, v, 96, 48) * 0.30
+                + value_noise(u, v, 256, 128) * 0.25
+                + value_noise(u, v, 512, 256) * 0.15;
             let latitude = (std::f32::consts::PI * (v - 0.5)).cos();
             let mut brightness = (0.78 + granulation * 0.32 + latitude * 0.08).clamp(0.28, 1.0);
             for &(spot_u, spot_v, spot_radius) in &[
@@ -376,9 +444,9 @@ pub(crate) fn make_star_texture() -> Texture2D {
                 }
             }
             let offset = 4 * (y * width + x);
-            pixels[offset] = 255;
-            pixels[offset + 1] = (118.0 + 94.0 * brightness) as u8;
-            pixels[offset + 2] = (15.0 + 52.0 * brightness) as u8;
+            pixels[offset] = (212.0 + 43.0 * brightness) as u8;
+            pixels[offset + 1] = (80.0 + 142.0 * brightness) as u8;
+            pixels[offset + 2] = (5.0 + 75.0 * brightness) as u8;
             pixels[offset + 3] = 255;
         }
     }
@@ -390,7 +458,7 @@ pub(crate) fn make_star_texture() -> Texture2D {
 fn value_noise(u: f32, v: f32, cells_x: i32, cells_y: i32) -> f32 {
     let scaled_x = u * cells_x as f32;
     let scaled_y = v * cells_y as f32;
-    let x0 = scaled_x.floor() as i32;
+    let x0 = (scaled_x.floor() as i32).rem_euclid(cells_x);
     let y0 = scaled_y.floor() as i32;
     let x1 = (x0 + 1) % cells_x;
     let y1 = (y0 + 1).min(cells_y);
@@ -538,86 +606,4 @@ fn sphere_point(center: Vec3, radius: f32, latitude: f32, longitude: f32) -> Vec
         center.y + radius * latitude.sin(),
         center.z + horizontal * longitude.sin(),
     )
-}
-
-fn draw_starfield_3d() {
-    let count = 128;
-    let shell_radius = 24.0;
-    let golden_angle = 2.399_963_1_f32;
-    for index in 0..count {
-        let y_direction = 1.0 - 2.0 * (index as f32 + 0.5) / count as f32;
-        let ring_radius = (1.0 - y_direction * y_direction).sqrt();
-        let angle = index as f32 * golden_angle;
-        let x = shell_radius * ring_radius * angle.cos();
-        let y = shell_radius * y_direction;
-        let z = shell_radius * ring_radius * angle.sin();
-        let brightness = 0.35 + (index % 4) as f32 * 0.12;
-        draw_sphere(
-            vec3(x, y, z),
-            0.035 + (index % 3) as f32 * 0.009,
-            None,
-            Color::new(0.52, 0.72, 1.0, brightness),
-        );
-    }
-}
-
-fn draw_surface_history(collapse: &RelativisticCollapse) {
-    let x = screen_width() * 0.61;
-    let y = screen_height() * 0.20;
-    let width = screen_width() * 0.34;
-    let height = screen_height() * 0.57;
-    let plot_x = x + 35.0;
-    let plot_y = y + 24.0;
-    let plot_w = width - 48.0;
-    let plot_h = height - 48.0;
-    let project = |time: f64, radius: f64| {
-        (
-            plot_x + (time / FREE_FALL_TIME) as f32 * plot_w,
-            plot_y + (1.0 - radius) as f32 * plot_h,
-        )
-    };
-
-    draw_text("SURFACE RADIUS AND HORIZON", x, y - 10.0, 16.0, WHITE);
-    for tick in 0..=4 {
-        let radius = tick as f64 * 0.25;
-        let (_, tick_y) = project(0.0, radius);
-        draw_line(
-            x + 35.0,
-            tick_y,
-            x + width,
-            tick_y,
-            1.0,
-            Color::from_rgba(63, 76, 98, 140),
-        );
-        draw_text(format!("{radius:.2}"), x, tick_y + 4.0, 12.0, GRAY);
-    }
-    draw_line(plot_x, plot_y, plot_x, plot_y + plot_h, 1.5, GRAY);
-    draw_line(
-        plot_x,
-        plot_y + plot_h,
-        plot_x + plot_w,
-        plot_y + plot_h,
-        1.5,
-        GRAY,
-    );
-    let (_, horizon_y) = project(0.0, INITIAL_COMPACTNESS);
-    draw_line(plot_x, horizon_y, plot_x + plot_w, horizon_y, 1.5, SKYBLUE);
-
-    let mut previous = None;
-    for point in collapse.trajectory() {
-        let projected = project(point.time, point.radius);
-        if let Some((previous_x, previous_y)) = previous {
-            draw_line(previous_x, previous_y, projected.0, projected.1, 2.5, GOLD);
-        }
-        previous = Some(projected);
-    }
-    draw_text("surface", plot_x + 8.0, plot_y + 18.0, 13.0, GOLD);
-    draw_text("Rs", plot_x + 72.0, horizon_y - 4.0, 13.0, SKYBLUE);
-    draw_text(
-        "comoving proper time / t0",
-        plot_x + 48.0,
-        plot_y + plot_h + 22.0,
-        13.0,
-        GRAY,
-    );
 }

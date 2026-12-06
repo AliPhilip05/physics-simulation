@@ -1,205 +1,200 @@
+use crate::simulation::{SHELL_COUNT, SURFACE_CUTOFF, Simulation, analytic_surface_radius};
+use crate::{
+    presentation::{self as ui, BLUE, Canvas, DARK, INK, Layout, MUTED, ORANGE},
+    typography::{draw_text as text, heading},
+};
 use macroquad::prelude::*;
 
-use crate::simulation::{SHELL_COUNT, SURFACE_CUTOFF, Simulation, analytic_surface_radius};
-
-pub fn draw(simulation: &Simulation, steps_this_frame: u32, convergence: &[(f64, f64); 3]) {
-    clear_background(Color::from_rgba(10, 15, 26, 255));
-
-    let width = screen_width();
-    let height = screen_height();
-    let surface = simulation.surface();
-    let center = vec2(width * 0.31, height * 0.57);
-    let pixels_per_unit = height.min(width * 0.58) * 0.32;
-
+pub fn draw(simulation: &Simulation, updates: u32, convergence: &[(f64, f64); 3]) {
+    board(simulation, updates, convergence, &Canvas::screen());
+    if is_key_pressed(KeyCode::F12) {
+        let metadata = format!(
+            "model=Newtonian spherical material boundaries\nsolver=velocity Verlet\nunits=G=M=R0=1; t0=sqrt(R0^3/(GM))\ntime_t0={:.16e}\nsurface_radius_R0={:.16e}\nsurface_velocity_v0={:.16e}\ncutoff_R0={SURFACE_CUTOFF}\nmax_specific_energy_error={:.16e}\n",
+            simulation.elapsed,
+            simulation.surface().radius(),
+            simulation.surface().radial_velocity(),
+            simulation.max_specific_energy_error()
+        );
+        ui::announce_export(ui::export("newtonian-shells", &metadata, |c| {
+            board(simulation, updates, convergence, c)
+        }));
+    }
+}
+fn board(s: &Simulation, updates: u32, convergence: &[(f64, f64); 3], canvas: &Canvas) {
+    ui::header(
+        canvas,
+        "Newtonian spherical collapse",
+        "Pressureless material boundaries · velocity Verlet · normalized units",
+        1,
+    );
+    let l = Layout::new(canvas.width, canvas.height);
+    let surface = s.surface();
+    ui::rows(
+        l.sidebar,
+        "Numerical state",
+        &[
+            (
+                "Status",
+                s.status
+                    .unwrap_or(if s.paused { "Paused" } else { "Running" })
+                    .into(),
+            ),
+            ("Time t / t₀", format!("{:.4}", s.elapsed)),
+            ("Surface radius R / R₀", format!("{:.5}", surface.radius())),
+            (
+                "Radial velocity v / v₀",
+                format!("{:.5}", surface.radial_velocity()),
+            ),
+            (
+                "Acceleration a / a₀",
+                format!("{:.5}", surface.radial_acceleration()),
+            ),
+            ("Material boundaries", SHELL_COUNT.to_string()),
+            (
+                "Maximum specific-energy drift",
+                format!("{:.3e}", s.max_specific_energy_error()),
+            ),
+            (
+                "Surface integration cutoff",
+                format!("{SURFACE_CUTOFF:.2} R₀"),
+            ),
+            ("Accepted updates this frame", updates.to_string()),
+        ],
+    );
+    let r = l.scene;
+    draw_rectangle(r.x, r.y, r.w, r.h, DARK);
+    let center = vec2(r.x + r.w / 2.0, r.y + r.h / 2.0 + 14.0);
+    let scale = r.h * 0.34;
     draw_circle(
         center.x,
         center.y,
-        surface.radius() as f32 * pixels_per_unit,
-        Color::from_rgba(221, 104, 45, 255),
+        surface.radius() as f32 * scale,
+        Color::new(0.87, 0.48, 0.16, 1.0),
     );
-    for (index, shell) in simulation.shells().iter().enumerate() {
-        let color = if index + 1 == simulation.shells().len() {
-            GOLD
-        } else {
-            Color::from_rgba(255, 194, 104, 125)
-        };
+    for shell in s.shells() {
         draw_circle_lines(
             center.x,
             center.y,
-            shell.radius() as f32 * pixels_per_unit,
-            1.0,
-            color,
+            shell.radius() as f32 * scale,
+            1.1,
+            Color::new(1.0, 0.82, 0.52, 0.9),
         );
     }
-    draw_circle(center.x, center.y, 3.0, WHITE);
-
-    let status = match simulation.status {
-        None if simulation.paused => "PAUSED".to_owned(),
-        None => "RUNNING".to_owned(),
-        Some(reason) => format!("STOPPED: {reason}"),
-    };
-    draw_text("UNIFORM DUST COLLAPSE | NEWTONIAN", 24.0, 38.0, 25.0, WHITE);
-    draw_text(&status, 24.0, 68.0, 20.0, GRAY);
-    draw_text(
-        format!("SURFACE R / R0: {:.4}", surface.radius()),
-        24.0,
-        112.0,
-        20.0,
-        GOLD,
-    );
-    draw_text(
-        format!("SURFACE V / V0: {:.4}", surface.radial_velocity()),
-        24.0,
-        138.0,
-        20.0,
-        BLUE,
-    );
-    draw_text(
-        format!("SURFACE a / a0: {:.4}", surface.radial_acceleration()),
-        24.0,
-        164.0,
-        20.0,
-        GOLD,
-    );
-    draw_text(
-        format!("TIME t / t0: {:.3}", simulation.elapsed),
-        24.0,
-        190.0,
-        20.0,
-        BLUE,
-    );
-    draw_text(
-        format!("MATERIAL BOUNDARIES: {SHELL_COUNT} | TOTAL MASS: 1"),
-        24.0,
-        216.0,
+    heading(
+        "a  Ordered spherical material boundaries",
+        r.x + 17.0,
+        r.y + 27.0,
         18.0,
         WHITE,
     );
-    draw_text(
-        format!(
-            "MAX SPECIFIC-ENERGY DRIFT: {:.3e}",
-            simulation.max_specific_energy_error()
-        ),
-        24.0,
-        242.0,
-        18.0,
-        GOLD,
+    text(
+        "Cross-section · fixed initial scale · outer radius initially R₀ = 1",
+        r.x + 17.0,
+        r.y + 49.0,
+        14.0,
+        LIGHTGRAY,
     );
-    draw_text(
-        format!("ACCEPTED UPDATES THIS FRAME: {steps_this_frame}"),
-        24.0,
-        268.0,
-        18.0,
-        BLUE,
-    );
-    draw_text(
-        format!("Numerical surface cutoff: {SURFACE_CUTOFF:.2} R0"),
-        24.0,
-        294.0,
-        16.0,
-        GRAY,
-    );
-
-    draw_trajectory_plot(simulation, convergence);
-
-    draw_text(
-        "2: shells | 3: particles | 4: collapse | 5: black hole | Space: pause | R: reset | Esc: close",
-        24.0,
-        height - 20.0,
-        18.0,
-        GRAY,
-    );
-}
-
-fn draw_trajectory_plot(simulation: &Simulation, convergence: &[(f64, f64); 3]) {
-    let width = screen_width();
-    let height = screen_height();
-    let plot_x = width * 0.60;
-    let plot_y = height * 0.20;
-    let plot_w = width * 0.35;
-    let plot_h = height * 0.59;
-    let time_max = std::f64::consts::PI / 8.0_f64.sqrt();
-    let project = |time: f64, radius: f64| -> (f32, f32) {
-        (
-            plot_x + (time / time_max) as f32 * plot_w,
-            plot_y + (1.0 - radius) as f32 * plot_h,
-        )
-    };
-
-    draw_text(
-        "SURFACE RADIUS VS MODEL TIME",
-        plot_x,
-        plot_y - 14.0,
-        17.0,
-        WHITE,
-    );
-    for tick in 0..=4 {
-        let radius = tick as f64 * 0.25;
-        let (_, y) = project(0.0, radius);
-        draw_line(
-            plot_x,
-            y,
-            plot_x + plot_w,
-            y,
-            1.0,
-            Color::from_rgba(68, 78, 92, 160),
-        );
-        draw_text(format!("{radius:.2}"), plot_x - 36.0, y + 5.0, 13.0, GRAY);
-    }
-    draw_line(plot_x, plot_y, plot_x, plot_y + plot_h, 2.0, GRAY);
     draw_line(
-        plot_x,
-        plot_y + plot_h,
-        plot_x + plot_w,
-        plot_y + plot_h,
+        r.x + 20.0,
+        r.y + r.h - 28.0,
+        r.x + 20.0 + scale,
+        r.y + r.h - 28.0,
         2.0,
-        GRAY,
-    );
-
-    let analytic_samples = 160;
-    let mut previous = None;
-    for sample in 0..=analytic_samples {
-        let time = time_max * sample as f64 / analytic_samples as f64;
-        if let Some(radius) = analytic_surface_radius(time) {
-            let point = project(time, radius);
-            if let Some((px, py)) = previous {
-                draw_line(px, py, point.0, point.1, 2.0, ORANGE);
-            }
-            previous = Some(point);
-        }
-    }
-
-    let mut previous = None;
-    for point in simulation.trajectory() {
-        let projected = project(point.time, point.radius);
-        if let Some((px, py)) = previous {
-            draw_line(px, py, projected.0, projected.1, 2.5, SKYBLUE);
-        }
-        previous = Some(projected);
-    }
-    draw_text("analytic", plot_x + 8.0, plot_y + 19.0, 14.0, ORANGE);
-    draw_text("numerical", plot_x + 82.0, plot_y + 19.0, 14.0, SKYBLUE);
-    draw_text(
-        "t / t0",
-        plot_x + plot_w - 45.0,
-        plot_y + plot_h + 22.0,
-        14.0,
-        GRAY,
-    );
-    draw_text(
-        "|surface radius error| at t/t0 = 0.5",
-        plot_x,
-        plot_y + plot_h + 46.0,
-        14.0,
         WHITE,
     );
-    for (index, (dt, error)) in convergence.iter().enumerate() {
-        draw_text(
-            format!("dt={dt:.4}: {error:.3e}"),
-            plot_x,
-            plot_y + plot_h + 65.0 + index as f32 * 17.0,
-            13.0,
-            SKYBLUE,
+    text("1 R₀", r.x + 20.0, r.y + r.h - 10.0, 12.0, WHITE);
+    let tmax = std::f64::consts::PI / 8.0_f64.sqrt();
+    let a = ui::axes(
+        l.plot_a,
+        "b  Surface trajectory",
+        "Model time t / t₀",
+        "Radius R / R₀",
+        (0.0, tmax),
+        (0.0, 1.0),
+    );
+    let mut previous = None;
+    for i in 0..=240 {
+        let t = tmax * i as f64 / 240.0;
+        let point = ui::project(
+            a,
+            (t, analytic_surface_radius(t).unwrap()),
+            (0.0, tmax),
+            (0.0, 1.0),
+        );
+        if let Some(p) = previous
+            && i % 4 < 2
+        {
+            ui::line(p, point, ORANGE, 1.5);
+        }
+        previous = Some(point);
+    }
+    for pair in s.trajectory().windows(2) {
+        ui::line(
+            ui::project(a, (pair[0].time, pair[0].radius), (0.0, tmax), (0.0, 1.0)),
+            ui::project(a, (pair[1].time, pair[1].radius), (0.0, tmax), (0.0, 1.0)),
+            BLUE,
+            2.0,
         );
     }
+    ui::key_line(
+        "Analytic",
+        l.plot_a.x + l.plot_a.w - 187.0,
+        l.plot_a.y + 27.0,
+        ORANGE,
+        true,
+    );
+    ui::key_line(
+        "Verlet",
+        l.plot_a.x + l.plot_a.w - 93.0,
+        l.plot_a.y + 27.0,
+        BLUE,
+        false,
+    );
+    let r = l.plot_b;
+    ui::panel(r, "c  Timestep convergence");
+    text(
+        "Common time: t / t₀ = 0.5",
+        r.x + 18.0,
+        r.y + 53.0,
+        14.0,
+        MUTED,
+    );
+    text("Δt / t₀", r.x + 18.0, r.y + 83.0, 14.0, INK);
+    text(
+        "Absolute radius error",
+        r.x + r.w * 0.29,
+        r.y + 83.0,
+        14.0,
+        INK,
+    );
+    ui::right("Error ratio", r.x + r.w - 18.0, r.y + 83.0, 14.0, INK);
+    for (i, (dt, error)) in convergence.iter().enumerate() {
+        let y = r.y + 111.0 + i as f32 * 25.0;
+        text(format!("{dt:.4}"), r.x + 18.0, y, 15.0, INK);
+        text(format!("{error:.3e}"), r.x + r.w * 0.29, y, 15.0, INK);
+        ui::right(
+            &if i == 0 {
+                "—".into()
+            } else {
+                format!("{:.3}", convergence[i - 1].1 / error)
+            },
+            r.x + r.w - 18.0,
+            y,
+            15.0,
+            INK,
+        );
+    }
+    text(
+        "Second-order convergence predicts a ratio near 4.",
+        r.x + 18.0,
+        r.y + r.h - 17.0,
+        13.0,
+        MUTED,
+    );
+    ui::footer(
+        canvas,
+        "Model scope: spherical Newtonian dust; this model does not establish black-hole formation.",
+        "G = M = R₀ = 1;  t₀ = √(R₀³ / GM),  v₀ = R₀ / t₀. The numerical cutoff is not a horizon.",
+        "Space  play/pause     R  reset     F12  export native 4K figure",
+    );
 }

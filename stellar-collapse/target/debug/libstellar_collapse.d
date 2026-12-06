@@ -1,0 +1,1 @@
+/Users/aliphilip/Projects/Physics\ Simulation/target/debug/libstellar_collapse.rlib: /Users/aliphilip/Projects/Physics\ Simulation/src/figures.rs /Users/aliphilip/Projects/Physics\ Simulation/src/lib.rs /Users/aliphilip/Projects/Physics\ Simulation/src/stellar.rs
