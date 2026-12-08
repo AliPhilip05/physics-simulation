@@ -19,6 +19,8 @@ cargo run --locked
 The default opens a paused physical-units dust model. Press **Space** to run.
 A desktop session is required. `cargo run --release --locked` improves rendering
 and ray-tracing speed. The root workspace lockfile controls dependency versions.
+Use stable Rust with edition 2024 support (Rust 1.85 or newer). From the root,
+`cargo run --locked -p stellar-collapse` selects this application explicitly.
 
 ## Models
 
@@ -46,7 +48,7 @@ for model boundaries, conventions, sources, and verification details.
 | Escape | Close |
 | P, in physical dust | Cycle solar analogue, unsupported massive core, and massive dust sphere |
 | T, in physical dust | Toggle logarithmic-radius presentation / uniform proper time |
-| + / −, in physical dust | Adjust playback speed |
+| = / + / −, in physical dust | Adjust playback speed from 0.125× to 16× |
 | J / K, in physical dust | Step backward / forward and pause |
 | B, in physical dust | Seek exactly to surface horizon crossing |
 | Timeline, in physical dust | Seek and pause |
@@ -63,13 +65,23 @@ The disk, surface texture, and stellar colors are illustrative. They are not
 calculated hydrodynamic or spectral observables. Mode 5 separately computes
 light bending; the three-dimensional dust diagram does not.
 
+To inspect collapse around the horizon, press **B** in the physical-units view,
+then use **J / K** for small presentation steps. **T** changes the playback clock;
+the diagnostic plots retain physical proper-time coordinates. The logarithmic
+presentation slows the final approach visually, so equal playback intervals do
+not imply equal elapsed physical time. The displayed trajectory ends at a finite
+radius before the mathematical singularity.
+
 ## Figures and data
 
 F12 exports go to `stellar-collapse/output/` during development, with unique
 filenames. The PNG is rendered at 3840 × 2400 independently of window size,
 with lossless pixels, 300-dpi metadata, and a model/state text sidecar.
+The dpi tag describes print scale; the native pixel dimensions supply the detail.
 The physical-units dust view also exports editable SVG diagnostic curves and
 CSV samples. Export notices do not appear in the figure.
+F12 applies to modes 1/4, 2, 3, and 6; the standalone optics view keeps its own
+rendering and controls.
 
 A 2048 × 1024 procedural texture and denser surface geometry preserve stellar
 detail in large figures. Newtonian circle outlines use 192 segments. Native
@@ -83,6 +95,12 @@ cargo run --locked --bin collapse_report -- --preset core --samples 2001 --outpu
 cargo run --locked --bin collapse_report -- --preset massive --samples 2001 --output massive.csv
 ```
 
+Presets are `sun`, `core`, and `massive`; `--samples` accepts 2 through 1,000,000.
+Without `--output`, CSV goes to standard output. Rows use logarithmic-radius
+sampling: read `proper_time_s` for elapsed physical time. An empty photon-shift
+field means the outward surface photon does not escape, rather than a zero shift.
+Run `cargo run --locked --bin collapse_report -- --help` for the CLI reference.
+
 ## Validation
 
 ```sh
@@ -95,6 +113,9 @@ cargo build --locked --bins
 Review the numerical evidence and the desktop/exported figures separately.
 Scientific tests cover analytic reference values, horizon behavior, conservation,
 convergence studies, deterministic sampling, and figure-export integrity.
+GitHub Actions runs these commands on Linux and macOS, then exports all three
+physical presets using the headless report tool. Visual review should include
+the smaller-window layout, separate axis labels and legends, and the saved PNG.
 The [detailed collapse guide](docs/collapse-lab.md) records equations and units;
 older session notes under `docs/sessions/` document the project's development.
 
