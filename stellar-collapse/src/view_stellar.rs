@@ -232,20 +232,15 @@ impl StellarView {
             13.0,
             MUTED,
         );
-        if let Some((message, at)) = &self.message
+        if canvas.target.is_none()
+            && let Some((message, at)) = &self.message
             && get_time() - at < 7.0
         {
-            draw_rectangle(
-                l.scene.x,
-                l.scene.y + l.scene.h - 27.0,
-                l.scene.w,
-                27.0,
-                DARK,
-            );
+            draw_rectangle(l.scene.x, l.scene.y + 57.0, l.scene.w, 27.0, DARK);
             text(
-                message,
+                typography::elide(message, 13.0, l.scene.w - 24.0),
                 l.scene.x + 12.0,
-                l.scene.y + l.scene.h - 9.0,
+                l.scene.y + 75.0,
                 13.0,
                 WHITE,
             );
@@ -691,6 +686,10 @@ fn chrono_free_stamp() -> u128 {
         .as_nanos()
 }
 pub(crate) fn export_directory() -> std::io::Result<std::path::PathBuf> {
+    let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    if project.join("Cargo.toml").is_file() {
+        return Ok(project.join("output"));
+    }
     let cwd = std::env::current_dir()?;
     if cwd.join("Cargo.toml").is_file() {
         return Ok(cwd.join("output"));

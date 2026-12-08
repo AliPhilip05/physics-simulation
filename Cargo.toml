@@ -1,0 +1,5 @@
+[workspace]
+members = ["stellar-collapse"]
+default-members = ["stellar-collapse"]
+exclude = ["extinction-event"]
+resolver = "3"

@@ -156,9 +156,16 @@ fn board(
         l.plot_a,
         "b  Radius and principal shape",
         "Model time t / t₀",
-        "Dimensionless value",
+        "",
         (start, end),
         (0.0, ymax),
+    );
+    crate::typography::vertical(
+        "Value (dimensionless)",
+        l.plot_a.x + 16.0,
+        a.y + a.h / 2.0,
+        12.0,
+        INK,
     );
     // R0 is the fixed initial outer radius; never renormalize a rolling window
     // to its first sample, which would change the meaning of the ordinate.
