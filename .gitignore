@@ -1,4 +1,7 @@
 /target/
+**/target/
 .DS_Store
 /output/collapse-*.csv
 /output/figure-*
+**/output/figure-*
+**/output/collapse-*.csv

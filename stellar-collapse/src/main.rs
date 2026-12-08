@@ -273,6 +273,9 @@ async fn main() {
         if is_key_pressed(KeyCode::Escape) {
             break;
         }
+        // Scientific panels use their own canvas. Restore the ordinary screen
+        // camera before dispatch so the standalone optics view stays unchanged.
+        set_default_camera();
         match &model {
             Model::Stellar(collapse) => stellar_view.draw(collapse),
             Model::Spherical(simulation) => {

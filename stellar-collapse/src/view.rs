@@ -65,17 +65,21 @@ fn board(s: &Simulation, updates: u32, convergence: &[(f64, f64); 3], canvas: &C
     draw_rectangle(r.x, r.y, r.w, r.h, DARK);
     let center = vec2(r.x + r.w / 2.0, r.y + r.h / 2.0 + 14.0);
     let scale = r.h * 0.34;
-    draw_circle(
+    draw_poly(
         center.x,
         center.y,
+        192,
         surface.radius() as f32 * scale,
+        0.0,
         Color::new(0.87, 0.48, 0.16, 1.0),
     );
     for shell in s.shells() {
-        draw_circle_lines(
+        draw_poly_lines(
             center.x,
             center.y,
+            192,
             shell.radius() as f32 * scale,
+            0.0,
             1.1,
             Color::new(1.0, 0.82, 0.52, 0.9),
         );

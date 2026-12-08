@@ -78,3 +78,39 @@ pub fn width(text: &str, size: f32) -> f32 {
         measure_text(text, Some(&fonts.regular), size.round() as u16, 1.0).width
     })
 }
+
+pub fn vertical(text: &str, x: f32, center_y: f32, size: f32, color: Color) {
+    let extent = width(text, size);
+    FONTS.with(|slot| {
+        let fonts = slot.borrow();
+        let fonts = fonts
+            .as_ref()
+            .expect("initialize typography before drawing");
+        draw_text_ex(
+            text,
+            x,
+            center_y + extent / 2.0,
+            TextParams {
+                font: Some(&fonts.regular),
+                font_size: (size * fonts.scale).round() as u16,
+                font_scale: 1.0 / fonts.scale,
+                rotation: -std::f32::consts::FRAC_PI_2,
+                color,
+                ..Default::default()
+            },
+        );
+    });
+}
+
+/// Fit unusually long status strings to their own panel rather than drawing
+/// across the adjacent figure. Ordinary numerical readouts remain unchanged.
+pub fn elide(text: &str, size: f32, maximum_width: f32) -> String {
+    if width(text, size) <= maximum_width {
+        return text.to_owned();
+    }
+    let mut shortened = text.to_owned();
+    while !shortened.is_empty() && width(&format!("{shortened}…"), size) > maximum_width {
+        shortened.pop();
+    }
+    format!("{}…", shortened.trim_end())
+}

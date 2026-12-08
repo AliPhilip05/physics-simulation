@@ -189,7 +189,8 @@ pub fn rows(r: Rect, title: &str, items: &[(&str, String)]) {
         } else {
             20.0
         };
-        heading(value, r.x + 18.0, y + 23.0, size, INK);
+        let displayed = crate::typography::elide(value, size, r.w - 36.0);
+        heading(&displayed, r.x + 18.0, y + 23.0, size, INK);
     }
 }
 pub fn footer(canvas: &Canvas, scope: &str, details: &str, controls: &str) {
@@ -204,7 +205,9 @@ pub fn footer(canvas: &Canvas, scope: &str, details: &str, controls: &str) {
         MUTED,
     );
     EXPORT_NOTICE.with(|notice| {
-        if let Some(message) = notice.borrow().as_ref() {
+        if canvas.target.is_none()
+            && let Some(message) = notice.borrow().as_ref()
+        {
             text(message, 24.0, canvas.height - 71.0, 13.0, BLUE);
         }
     });
