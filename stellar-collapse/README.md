@@ -101,10 +101,23 @@ sampling: read `proper_time_s` for elapsed physical time. An empty photon-shift
 field means the outward surface photon does not escape, rather than a zero shift.
 Run `cargo run --locked --bin collapse_report -- --help` for the CLI reference.
 
+## API documentation
+
+Public library functions have concise Rust doc comments that explain their inputs,
+results, and intended use. Generate and open the browsable API reference with:
+
+```sh
+cargo doc --locked -p stellar-collapse --no-deps --open
+```
+
+The longer equations, assumptions, controls, and scientific caveats remain in
+[the collapse guide](docs/collapse-lab.md), keeping implementation files focused.
+
 ## Validation
 
 ```sh
 cargo fmt --check
+cargo doc --locked -p stellar-collapse --no-deps
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --locked --bins
