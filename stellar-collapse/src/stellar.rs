@@ -6,24 +6,37 @@
 use std::f64::consts::PI;
 use std::io::{self, Write};
 
+/// Gravitational constant in m³ kg⁻¹ s⁻² (CODATA 2018 value used by this model).
 pub const G: f64 = 6.674_30e-11; // m^3 kg^-1 s^-2, CODATA 2018
+/// Speed of light in vacuum, in m/s (exact SI value).
 pub const C: f64 = 299_792_458.0; // m/s, exact
+/// Adopted reference solar mass in kg; used for the built-in presets.
 pub const SOLAR_MASS: f64 = 1.988_47e30; // kg, adopted reference value
+/// IAU nominal solar radius in metres; used for the solar-analogue preset.
 pub const SOLAR_RADIUS: f64 = 6.957e8; // m, IAU nominal solar radius
+/// Finite display endpoint in Schwarzschild radii; this is not a singularity.
 pub const END_RADIUS_RS: f64 = 0.2; // regular display endpoint, NOT a singularity
+/// Wall-clock presentation duration, in seconds, at playback speed 1.
 pub const PRESENTATION_SECONDS: f64 = 48.0;
+/// Fraction of logarithmic-radius presentation elapsed at surface horizon crossing.
 pub const SURFACE_CROSSING_PROGRESS: f64 = 0.8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Built-in unsupported-dust starting conditions for the collapse model.
 pub enum Preset {
+    /// Hypothetical solar-mass, solar-radius sphere with pressure support removed.
     Sun,
+    /// Hypothetical 10-solar-mass unsupported core, initially 3,000 km in radius.
     Core,
+    /// 30-solar-mass unsupported dust sphere, initially ten nominal solar radii wide.
     Massive,
 }
 
 impl Preset {
+    /// Presets in the order used by cycling controls and reports.
     pub const ALL: [Self; 3] = [Self::Sun, Self::Core, Self::Massive];
 
+    /// Human-readable label for this preset.
     pub fn name(self) -> &'static str {
         match self {
             Self::Sun => "Solar analogue / hypothetical",
@@ -32,6 +45,7 @@ impl Preset {
         }
     }
 
+    /// Stable lowercase key used by the report command-line interface.
     pub fn key(self) -> &'static str {
         match self {
             Self::Sun => "sun",
@@ -40,6 +54,7 @@ impl Preset {
         }
     }
 
+    /// Build the validated mass and initial radius for this preset.
     pub fn parameters(self) -> Parameters {
         let (mass, radius) = match self {
             Self::Sun => (SOLAR_MASS, SOLAR_RADIUS),
@@ -49,12 +64,17 @@ impl Preset {
         Parameters::new(mass, radius).expect("built-in physical scales are valid")
     }
 
+    /// Return the next built-in preset, wrapping from last to first.
     pub fn next(self) -> Self {
         Self::ALL[(Self::ALL.iter().position(|&p| p == self).unwrap() + 1) % 3]
     }
 }
 
 #[derive(Clone, Copy, Debug)]
+/// Physical inputs and analytic helpers for a homogeneous, pressureless sphere.
+///
+/// Construct with [`Parameters::new`] to validate the initial compactness and
+/// keep the derived SI quantities finite.
 pub struct Parameters {
     mass_kg: f64,
     initial_radius_m: f64,
@@ -89,31 +109,41 @@ impl Parameters {
         Ok(p)
     }
 
+    /// Gravitational mass in kilograms.
     pub fn mass_kg(self) -> f64 {
         self.mass_kg
     }
+    /// Initial areal radius in metres.
     pub fn initial_radius_m(self) -> f64 {
         self.initial_radius_m
     }
+    /// Schwarzschild radius `2GM/c²`, in metres.
     pub fn schwarzschild_radius_m(self) -> f64 {
         2.0 * G * self.mass_kg / (C * C)
     }
+    /// Initial compactness `Rs/R0`, dimensionless and between zero and one.
     pub fn initial_compactness(self) -> f64 {
         self.schwarzschild_radius_m() / self.initial_radius_m
     }
+    /// Analytic time scale `sqrt(R0³/(2GM))`, in seconds.
     pub fn time_scale_seconds(self) -> f64 {
         self.initial_radius_m * (self.initial_radius_m / (2.0 * G * self.mass_kg)).sqrt()
     }
+    /// Surface proper time from rest to the idealized zero-radius endpoint, in seconds.
     pub fn free_fall_seconds(self) -> f64 {
         PI * self.time_scale_seconds() / 2.0
     }
+    /// Uniform density `3M/(4πr³)`, in kg/m³, at the supplied positive radius.
     pub fn density_at_radius(self, radius_m: f64) -> f64 {
         (self.mass_kg / radius_m) / radius_m / radius_m * (3.0 / (4.0 * PI))
     }
+    /// Snapshot when the sphere's surface reaches its Schwarzschild radius.
     pub fn crossing(self) -> Snapshot {
         self.at_scale(self.initial_compactness())
     }
     /// None if this model's event horizon already exists on the initial slice.
+    /// First slice containing the interior event horizon, or `None` if it
+    /// already exists at the initial radius.
     pub fn event_horizon_birth(self) -> Option<Snapshot> {
         let chi0 = self.initial_compactness().sqrt().asin();
         if 3.0 * chi0 > PI {
@@ -177,6 +207,10 @@ impl Parameters {
     /// Uniform proper time is useful for timing; logarithmic radius expands
     /// the otherwise almost invisible strong-field finale. Both sample the
     /// SAME analytic trajectory. Progress is a presentation coordinate only.
+    /// Sample the analytic trajectory at presentation progress in `0..=1`.
+    ///
+    /// `LogRadius` stretches the strong-field finale; `ProperTime` advances
+    /// uniformly in comoving proper time. Returns an error for invalid progress.
     pub fn sample(self, progress: f64, clock: Clock) -> Result<Snapshot, &'static str> {
         if !progress.is_finite() || !(0.0..=1.0).contains(&progress) {
             return Err("Presentation progress must be finite and in [0, 1]");
@@ -221,6 +255,7 @@ impl Parameters {
         }))
     }
 
+    /// Convert dimensionless radius `R/R0` to presentation progress, clamped to `0..=1`.
     pub fn progress_at_scale(self, scale: f64, clock: Clock) -> f64 {
         match clock {
             Clock::LogRadius => {
@@ -253,19 +288,30 @@ fn delta_minus_sin(delta: f64) -> f64 {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Mapping from presentation progress to points on the same physical trajectory.
 pub enum Clock {
+    /// Logarithmic radius, which makes the near-horizon phase visible.
     LogRadius,
+    /// Uniform comoving proper time; most solar-analogue collapse occurs near the end.
     ProperTime,
 }
 
 #[derive(Clone, Copy, Debug)]
+/// Physical state and derived diagnostics at one point in the collapse.
 pub struct Snapshot {
+    /// Oppenheimer–Snyder conformal parameter, in radians.
     pub eta: f64,
+    /// Surface radius divided by initial radius, `R/R0`.
     pub scale: f64,
+    /// Elapsed comoving surface proper time, in seconds.
     pub proper_time_s: f64,
+    /// Analytic proper time remaining to the zero-radius idealization, in seconds.
     pub remaining_s: f64,
+    /// Surface areal radius, in metres.
     pub radius_m: f64,
+    /// Instantaneous compactness `Rs/R`.
     pub compactness: f64,
+    /// Homogeneous density, in kg/m³.
     pub density_kg_m3: f64,
     /// dR/dtau for AREAL radius. Not a local observer's measured speed.
     pub areal_rate_m_s: f64,
@@ -275,14 +321,23 @@ pub struct Snapshot {
     /// None means it cannot escape. This is not a full distant-observer image.
     pub radial_photon_shift: Option<f64>,
     /// Fraction of Misner–Sharp gravitational mass in locally trapped shells.
+    /// Fraction of Misner–Sharp gravitational mass in locally trapped shells.
     pub trapped_mass_fraction: f64,
 }
 
 #[derive(Debug)]
+/// Stateful, seekable playback of one built-in homogeneous-dust collapse.
+///
+/// Create it with [`StellarCollapse::new`], then advance it with
+/// [`StellarCollapse::step`] or move it with [`StellarCollapse::seek`].
 pub struct StellarCollapse {
+    /// Initial-condition preset used by this model.
     pub preset: Preset,
+    /// Presentation clock used to map progress to the physical trajectory.
     pub clock: Clock,
+    /// Whether playback is currently paused.
     pub paused: bool,
+    /// Playback speed multiplier; must remain finite and positive when stepping.
     pub speed: f64,
     progress: f64,
     snapshot: Snapshot,
@@ -295,6 +350,7 @@ impl Default for StellarCollapse {
 }
 
 impl StellarCollapse {
+    /// Create a paused model at the initial state for `preset`.
     pub fn new(preset: Preset) -> Self {
         Self {
             preset,
@@ -305,18 +361,23 @@ impl StellarCollapse {
             snapshot: preset.parameters().sample(0.0, Clock::LogRadius).unwrap(),
         }
     }
+    /// Return the physical parameters associated with the active preset.
     pub fn parameters(&self) -> Parameters {
         self.preset.parameters()
     }
+    /// Copy the most recently sampled physical state and diagnostics.
     pub fn snapshot(&self) -> Snapshot {
         self.snapshot
     }
+    /// Current presentation progress in the inclusive range `0..=1`.
     pub fn progress(&self) -> f64 {
         self.progress
     }
+    /// Whether playback has reached its finite presentation endpoint.
     pub fn finished(&self) -> bool {
         self.progress >= 1.0
     }
+    /// Seek to progress, updating state atomically; invalid progress leaves it unchanged.
     pub fn seek(&mut self, progress: f64) -> Result<(), &'static str> {
         let snapshot = self.parameters().sample(progress, self.clock)?;
         self.progress = progress;
@@ -326,12 +387,15 @@ impl StellarCollapse {
         }
         Ok(())
     }
+    /// Advance by `dt` wall-clock seconds scaled by [`Self::speed`].
+    /// Returns an error for non-positive or non-finite time step or speed.
     pub fn step(&mut self, dt: f64) -> Result<(), &'static str> {
         if !dt.is_finite() || dt <= 0.0 || !self.speed.is_finite() || self.speed <= 0.0 {
             return Err("Playback timestep and speed must be finite and positive");
         }
         self.seek((self.progress + dt * self.speed / PRESENTATION_SECONDS).min(1.0))
     }
+    /// Switch presentation clocks while preserving the current physical radius.
     pub fn toggle_clock(&mut self) {
         self.clock = match self.clock {
             Clock::LogRadius => Clock::ProperTime,
@@ -343,6 +407,7 @@ impl StellarCollapse {
             .progress_at_scale(self.snapshot.scale, self.clock);
     }
 
+    /// Jump to surface horizon crossing and pause playback.
     pub fn seek_horizon(&mut self) {
         self.snapshot = self.parameters().crossing();
         self.progress = self
@@ -352,7 +417,18 @@ impl StellarCollapse {
     }
 }
 
-/// Bounded, deterministic sampling, independent of frames and graphics.
+/// Write a deterministic trajectory CSV without opening the graphics application.
+///
+/// `samples` must be between 2 and 1,000,000. Rows contain sampled physical
+/// state and horizon, photon-shift, and trapped-mass diagnostics.
+///
+/// # Example
+/// ```no_run
+/// use stellar_collapse::stellar::{write_csv, Preset};
+/// let file = std::fs::File::create("solar.csv")?;
+/// write_csv(file, Preset::Sun, 2_001)?;
+/// # Ok::<(), std::io::Error>(())
+/// ```
 pub fn write_csv(mut writer: impl Write, preset: Preset, samples: usize) -> io::Result<()> {
     if !(2..=1_000_000).contains(&samples) {
         return Err(io::Error::new(
