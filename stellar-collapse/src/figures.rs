@@ -3,8 +3,8 @@
 use crate::stellar::{Clock, Snapshot, StellarCollapse};
 use std::io::{self, Write};
 
-#[derive(Clone, Copy)]
 /// Scientific plot to generate from a collapse model.
+#[derive(Clone, Copy)]
 pub enum Plot {
     /// Full trajectory through the finite presentation endpoint.
     Trajectory,
@@ -33,8 +33,6 @@ pub struct PlotData {
     pub reverse_x: bool,
 }
 impl PlotData {
-    /// Project to a unit plot rectangle. Out-of-range points are deliberately
-    /// retained so the drawing code can clip segments without moving the data.
     /// Map a data point to unit plot coordinates `(0..1, 0..1)`.
     /// Out-of-range points remain outside for renderer clipping.
     pub fn project(&self, p: (f64, f64)) -> (f64, f64) {

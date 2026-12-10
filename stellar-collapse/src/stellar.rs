@@ -21,8 +21,8 @@ pub const PRESENTATION_SECONDS: f64 = 48.0;
 /// Fraction of logarithmic-radius presentation elapsed at surface horizon crossing.
 pub const SURFACE_CROSSING_PROGRESS: f64 = 0.8;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// Built-in unsupported-dust starting conditions for the collapse model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Preset {
     /// Hypothetical solar-mass, solar-radius sphere with pressure support removed.
     Sun,
@@ -70,11 +70,11 @@ impl Preset {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
 /// Physical inputs and analytic helpers for a homogeneous, pressureless sphere.
 ///
 /// Construct with [`Parameters::new`] to validate the initial compactness and
 /// keep the derived SI quantities finite.
+#[derive(Clone, Copy, Debug)]
 pub struct Parameters {
     mass_kg: f64,
     initial_radius_m: f64,
@@ -141,7 +141,6 @@ impl Parameters {
     pub fn crossing(self) -> Snapshot {
         self.at_scale(self.initial_compactness())
     }
-    /// None if this model's event horizon already exists on the initial slice.
     /// First slice containing the interior event horizon, or `None` if it
     /// already exists at the initial radius.
     pub fn event_horizon_birth(self) -> Option<Snapshot> {
@@ -204,13 +203,11 @@ impl Parameters {
         }
     }
 
-    /// Uniform proper time is useful for timing; logarithmic radius expands
-    /// the otherwise almost invisible strong-field finale. Both sample the
-    /// SAME analytic trajectory. Progress is a presentation coordinate only.
     /// Sample the analytic trajectory at presentation progress in `0..=1`.
     ///
     /// `LogRadius` stretches the strong-field finale; `ProperTime` advances
-    /// uniformly in comoving proper time. Returns an error for invalid progress.
+    /// uniformly in comoving proper time. Both clocks describe the same physics;
+    /// progress is only a presentation coordinate. Invalid progress returns an error.
     pub fn sample(self, progress: f64, clock: Clock) -> Result<Snapshot, &'static str> {
         if !progress.is_finite() || !(0.0..=1.0).contains(&progress) {
             return Err("Presentation progress must be finite and in [0, 1]");
@@ -287,8 +284,8 @@ fn delta_minus_sin(delta: f64) -> f64 {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// Mapping from presentation progress to points on the same physical trajectory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clock {
     /// Logarithmic radius, which makes the near-horizon phase visible.
     LogRadius,
@@ -296,8 +293,8 @@ pub enum Clock {
     ProperTime,
 }
 
-#[derive(Clone, Copy, Debug)]
 /// Physical state and derived diagnostics at one point in the collapse.
+#[derive(Clone, Copy, Debug)]
 pub struct Snapshot {
     /// Oppenheimer–Snyder conformal parameter, in radians.
     pub eta: f64,
@@ -321,15 +318,14 @@ pub struct Snapshot {
     /// None means it cannot escape. This is not a full distant-observer image.
     pub radial_photon_shift: Option<f64>,
     /// Fraction of Misner–Sharp gravitational mass in locally trapped shells.
-    /// Fraction of Misner–Sharp gravitational mass in locally trapped shells.
     pub trapped_mass_fraction: f64,
 }
 
-#[derive(Debug)]
 /// Stateful, seekable playback of one built-in homogeneous-dust collapse.
 ///
 /// Create it with [`StellarCollapse::new`], then advance it with
 /// [`StellarCollapse::step`] or move it with [`StellarCollapse::seek`].
+#[derive(Debug)]
 pub struct StellarCollapse {
     /// Initial-condition preset used by this model.
     pub preset: Preset,

@@ -20,6 +20,8 @@ jobs:
         run: cargo +stable fmt --check
       - name: Lint all targets
         run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - name: Build API documentation
+        run: cargo +stable doc --locked -p stellar-collapse --no-deps
       - name: Scientific regression tests
         run: cargo +stable test --locked
       - name: Build the interactive application and report tool
