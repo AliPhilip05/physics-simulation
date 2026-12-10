@@ -4,24 +4,39 @@ use crate::stellar::{Clock, Snapshot, StellarCollapse};
 use std::io::{self, Write};
 
 #[derive(Clone, Copy)]
+/// Scientific plot to generate from a collapse model.
 pub enum Plot {
+    /// Full trajectory through the finite presentation endpoint.
     Trajectory,
+    /// Logarithmic view of the final approach to the endpoint.
     FinalApproach,
 }
+/// Plot coordinates and labels prepared for a renderer.
 pub struct PlotData {
+    /// Sampled curve points in data coordinates, before projection.
     pub points: Vec<(f64, f64)>,
+    /// Current model state in data coordinates.
     pub current: (f64, f64),
+    /// Horizontal data-coordinate limits `(min, max)`.
     pub x_limits: (f64, f64),
+    /// Vertical data-coordinate limits `(min, max)`.
     pub y_limits: (f64, f64),
+    /// Y coordinate of the surface-horizon reference line.
     pub horizon_y: f64,
+    /// Human-readable horizontal-axis label.
     pub x_label: &'static str,
+    /// Human-readable vertical-axis label.
     pub y_label: &'static str,
+    /// Whether the renderer should use a logarithmic horizontal scale.
     pub log_x: bool,
+    /// Whether the horizontal axis should run from maximum to minimum.
     pub reverse_x: bool,
 }
 impl PlotData {
     /// Project to a unit plot rectangle. Out-of-range points are deliberately
     /// retained so the drawing code can clip segments without moving the data.
+    /// Map a data point to unit plot coordinates `(0..1, 0..1)`.
+    /// Out-of-range points remain outside for renderer clipping.
     pub fn project(&self, p: (f64, f64)) -> (f64, f64) {
         let mut x = (p.0 - self.x_limits.0) / (self.x_limits.1 - self.x_limits.0);
         if self.reverse_x {
@@ -33,6 +48,10 @@ impl PlotData {
         )
     }
 }
+/// Generate sampled coordinates, limits, and labels for a scientific plot.
+///
+/// Returned values stay in `f64` data coordinates; use [`PlotData::project`]
+/// to map points into a drawing rectangle.
 pub fn data(model: &StellarCollapse, plot: Plot) -> PlotData {
     let parameters = model.parameters();
     let coordinate = |s: Snapshot| match plot {
@@ -89,6 +108,7 @@ pub fn data(model: &StellarCollapse, plot: Plot) -> PlotData {
     }
 }
 
+/// Format model state and provenance for exported figure metadata.
 pub fn metadata(model: &StellarCollapse) -> String {
     let p = model.parameters();
     let s = model.snapshot();
@@ -108,6 +128,10 @@ pub fn metadata(model: &StellarCollapse) -> String {
 
 /// Lossless RGBA with 300-dpi physical size and provenance. `bottom_up` is
 /// true for GPU readbacks, false for CPU-rendered ray-tracing images.
+/// Write an RGBA PNG with physical-size metadata and a provenance description.
+///
+/// `rgba` must contain exactly `width * height * 4` bytes. Set `bottom_up`
+/// when input rows are stored from bottom to top (for example, GPU readback).
 pub fn write_png(
     writer: impl Write,
     width: u32,
@@ -151,6 +175,7 @@ pub fn write_png(
     png.finish().map_err(io::Error::other)
 }
 
+/// Write a two-panel SVG of the model's trajectory and final approach.
 pub fn write_svg(mut writer: impl Write, model: &StellarCollapse) -> io::Result<()> {
     writeln!(
         writer,
