@@ -8,6 +8,50 @@ The solar preset is a hypothetical unsupported uniform sphere. It is not a
 prediction that the real Sun will become a black hole. The models omit pressure
 support, nuclear evolution, and realistic radiation transport.
 
+## Screenshots
+
+Captured from the desktop application running with
+`cargo run --release --locked -p stellar-collapse`. Each image shows a separate
+model; the optics view is not the rendered outcome of the dust or particle models.
+Click an image to inspect the full-resolution screenshot.
+
+### Physical-units dust collapse — keys 1 / 4
+
+The paused solar analogue at its initial state, with the three-dimensional
+areal-radius diagram, physical state, and analytic trajectory plots. Surface
+texture and color are illustrative.
+
+![Physical-units dust-collapse view showing the hypothetical solar analogue, SI state values, and surface trajectory plots](docs/images/dust-collapse.jpg)
+
+### Newtonian shells — key 2
+
+Sixteen ordered material boundaries during collapse, alongside the numerical
+trajectory, analytic reference, energy drift, and timestep convergence study.
+
+![Newtonian spherical-collapse view paused at t/t0 = 0.332, showing material boundaries, trajectory comparison, and convergence diagnostics](docs/images/newtonian-shells.jpg)
+
+### Particle collapse — key 3
+
+A 64-particle collisionless Newtonian experiment, paused during evolution. The
+panels show the spatial distribution, radius and shape history, conservation
+diagnostics, and numerical validation.
+
+![Three-dimensional particle-collapse view with 64 particles, radius and shape histories, and conservation and convergence diagnostics](docs/images/particle-collapse.jpg)
+
+### Black-hole optics — key 5
+
+The separate static Schwarzschild ray tracer at a 65-degree viewing inclination,
+showing the disk, black-hole shadow, lensed starfield, and light-bending schematic.
+
+![Static Schwarzschild optics view at a 65-degree inclination, showing a luminous disk, black-hole shadow, background stars, and light-bending schematic](docs/images/black-hole-optics.jpg)
+
+### Compact dust benchmark — key 6
+
+The dimensionless analytic benchmark with initial compactness 0.1, paused during
+collapse. The surface trajectory is plotted against the Schwarzschild radius.
+
+![Compact relativistic dust benchmark with a three-dimensional sphere, dimensionless state values, and surface and Schwarzschild radius plot](docs/images/compact-dust.jpg)
+
 ## Run
 
 From the repository root or this directory:
